@@ -1173,7 +1173,7 @@ function renderWetterSec(wv) {
       </ul>
       <div class="gtitle">Farben (${esc(DRONE.name)})</div>
       <ul>
-        <li><span class="sw r"></span>über ${num(CONFIG.wind.rotAb, 1)} m/s Wind oder Böen – ${esc(DRONE.windTxt || 'Herstellergrenze')}</li>
+        <li><span class="sw r"></span>über ${Number.isInteger(CONFIG.wind.rotAb) ? CONFIG.wind.rotAb : num(CONFIG.wind.rotAb, 1)} m/s Wind oder Böen – ${esc(DRONE.windTxt || 'Herstellergrenze')}</li>
         ${DRONE.rain > 0 ? `<li><span class="sw r"></span>über ${num(CONFIG.precip.rotAb, 1)} mm/h Regen – ${esc(DRONE.rainTxt)} (${DRONE.ip})</li>`
           : `<li><span class="sw r"></span>jeder Niederschlag – kein Wasserschutz (IP) angegeben</li>`}
         <li><span class="sw r"></span>unter ${CONFIG.temp.min} °C oder über ${CONFIG.temp.max} °C – Betriebsbereich</li>
