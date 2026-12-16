@@ -550,7 +550,12 @@ const FS_ICON = {
 let fsBtn = null;
 function setMapFs(on) {
   if ($('#map').classList.contains('fs') === on) return;
+  // Laufendes Nachgleiten nach einem Wisch stoppen – sonst überschreibt es die Größenkorrektur und die Karte verrutscht
+  map.stop();
   $('#map').classList.toggle('fs', on); document.body.classList.toggle('map-fs', on);
+  // Neue Größe sofort übernehmen (Leaflet liest sie synchron aus) → Ausschnitt bleibt mittig, kein kurzes Springen.
+  // Spätere Größenänderungen (Android: echtes Vollbild, Adressleiste) fängt Leaflet über das resize-Ereignis ab.
+  map.invalidateSize();
   fsBtn.innerHTML = on ? FS_ICON.off : FS_ICON.on;
   fsBtn.title = on ? 'Vollbild beenden' : 'Karte im Vollbild'; fsBtn.setAttribute('aria-label', fsBtn.title);
   const de = document.documentElement;
@@ -558,8 +563,6 @@ function setMapFs(on) {
     if (on && de.requestFullscreen && !document.fullscreenElement) de.requestFullscreen().catch(() => {});
     if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   } catch (e) { /* kein echtes Vollbild möglich – CSS reicht */ }
-  // Nur die neue Größe übernehmen – der sichtbare Ausschnitt bleibt, wie der Nutzer ihn gerade hat
-  setTimeout(() => map.invalidateSize(), 120);
 }
 L.Control.Fs = L.Control.extend({
   options: { position: 'topleft' },
