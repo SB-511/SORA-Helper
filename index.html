@@ -637,7 +637,7 @@ function metarHtml(raw) {
       return tag(tok, clsWind(ms), `Wind${m[3] ? '/Böen' : ''} ${num(ms)} m/s`);
     }
     // Sicht: 4 Ziffern (9999 = ≥ 10 km)
-    if ((m = tok.match(/^(\d{4})(NDV)?$/))) return tag(tok, clsVis(+m[1] === 9999 ? 10000 : +m[1]), `Sicht ${m[1]} m`);
+    if ((m = tok.match(/^(\d{4})(NDV|N|NE|E|SE|S|SW|W|NW)?$/))) return tag(tok, clsVis(+m[1] === 9999 ? 10000 : +m[1]), `Sicht ${m[1]} m`);
     // Wettererscheinungen: -RA, +SHRA, TSRA, FG, BR, VCSH …
     if ((m = tok.match(/^(\+|-|VC)?(MI|BC|PR|DR|BL|SH|TS|FZ)?((?:DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PO|SQ|FC|SS|DS)*)$/)) && (m[2] || m[3])) {
       const severe = m[1] === '+' || /TS|FZ/.test(m[2] || '') || /GR|GS|FG|SQ|FC|SS|DS|PL|IC/.test(m[3]);
@@ -650,6 +650,8 @@ function metarHtml(raw) {
       return tag(tok, cls, `Wolken ab ${ft} ft${m[3] ? ' (' + m[3] + ')' : ''}`);
     }
     if ((m = tok.match(/^VV(\d{3})$/))) return tag(tok, ceil(+m[1] * 100), `Vertikalsicht ${+m[1] * 100} ft`);
+    if (tok === 'VV///') return tag(tok, 'r', 'Himmel nicht erkennbar (Vertikalsicht unbekannt)');
+    if ((m = tok.match(/^(FEW|SCT|BKN|OVC)\/\/\/(CB|TCU)?$/))) return tag(tok, m[2] === 'CB' ? 'r' : 'y', 'Wolkenuntergrenze unbekannt');
     // Temperatur/Taupunkt: 02/M03
     if ((m = tok.match(/^(M?\d{2})\/(M?\d{2})?$/))) {
       const t = +m[1].replace('M', '-');
