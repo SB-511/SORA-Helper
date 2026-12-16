@@ -48,7 +48,8 @@ Web-App, die auf der Anfahrt zum Einsatz die Angaben für den [SORA](https://www
 ### 🌦️ Wetter & KP
 - Tabelle: jetzt + nächste 3 Stunden
 - Wind in 10 / 80 / 120 / 180 m, Böen, Niederschlag, Temperatur, Sicht, Wetterlage, [KP-Index](https://de.wikipedia.org/wiki/Kp-Index)
-- Ampel nach den offiziellen Grenzwerten von DJI [M350 RTK](https://enterprise.dji.com/de/matrice-350-rtk/specs) / [M400](https://enterprise.dji.com/de/matrice-400/specs)
+- Drohne wählbar (Standard: DJI M400 / M350 RTK; außerdem Matrice 4T/4E, Mavic 3T, Mini 5 Pro, Mini 3 Pro, Lito X1, Neo, Spark, Yuneec H520)
+- Ampel nach den offiziellen Grenzwerten der gewählten Drohne (Wind, Temperatur, Regen je nach Wasserschutz)
 - Sonnenuntergang und Ende der bürgerlichen Dämmerung
 - Flughöhe wählbar (50 / 120 / 300 m) – Wind und Wolkenbewertung passen sich an
 

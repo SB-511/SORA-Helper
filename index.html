@@ -42,7 +42,9 @@
   .fsbtn a { display: flex !important; align-items: center; justify-content: center; cursor: pointer; }
   .fsbtn svg { width: 18px; height: 18px; pointer-events: none; }
   @media (pointer: coarse) { .fsbtn a { width: 34px !important; height: 34px !important; } }
-  .under-map { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 2px 0; color: var(--dim); font-size: 14px; }
+  .under-map { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin: 8px 2px 0; color: var(--dim); font-size: 14px; }
+  .under-map > span { flex: 1 1 100%; }
+  #drone { max-width: 62vw; }
   .under-map select { min-height: 36px; padding: 4px 8px; font-size: 14px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-top: 14px; overflow: hidden; }
   .card > .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 14px 16px 6px; }
@@ -163,6 +165,7 @@
   <div id="map"></div>
   <div class="under-map">
     <span>Karte antippen oder Marker ziehen</span>
+    <label>Drohne <select id="drone"></select></label>
     <label>Flughöhe <select id="agl"><option value="50">bis 50 m</option><option value="120" selected>bis 120 m</option><option value="300">bis 300 m</option></select></label>
   </div>
   <div id="mapNote" class="dim" style="margin:4px 2px 0" hidden></div>
@@ -193,8 +196,7 @@
       <li><span class="lbl">METAR:</span> metar.vatsim.net (Spiegel realer METARs, nicht amtlich)</li>
       <li><span class="lbl">KP-Index:</span> <a href="https://www.swpc.noaa.gov/products/planetary-k-index" target="_blank" rel="noopener">NOAA SWPC</a></li>
       <li><span class="lbl">Live-Verkehr:</span> <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a></li>
-      <li><span class="lbl">Drohnen-Grenzwerte:</span> DJI <a href="https://enterprise.dji.com/matrice-350-rtk/specs" target="_blank" rel="noopener">M350 RTK</a>,
-        <a href="https://enterprise.dji.com/matrice-400/specs" target="_blank" rel="noopener">M400</a></li>
+      <li><span class="lbl">Drohnen-Grenzwerte:</span> Herstellerdatenblätter – Links stehen bei „Wetter &amp; KP“ zur gewählten Drohne</li>
     </ul>
   </details>
 </footer>
@@ -214,13 +216,11 @@ const CONFIG = {
   groundNearKm: 0.5,        // Boden-Geozonen bis hier direkt anzeigen …
   groundKm: 1,              // … bis hier eingeklappt
   metarShow: 3,
-  // Drohnen-Grenzwerte nach Herstellerangabe DJI M350 RTK / M400 (gleich für beide):
-  //   max. Windgeschwindigkeit 12 m/s · Betriebstemperatur −20 bis 50 °C · IP55
-  //   M400-FAQ: nicht bei Regen stärker als 100 mm / 24 h fliegen (≈ 4,2 mm/h)
-  // DJI gibt die Windgrenze ohne Abhängigkeit von der Zuladung an. Gelb-Schwellen = eigene Reserve (Platzhalter).
+  // Drohnen-Grenzwerte: werden aus dem gewählten Profil in DRONES gesetzt (siehe applyDrone)
   wind: { gelbAb: 8, rotAb: 12 },                  // m/s, Mittelwind und Böen
   precip: { gelbAb: 0.1, rotAb: 4.2 },             // mm/h
   temp: { min: -20, max: 50, kaltUnter: 5 },       // °C; unter kaltUnter: orange (Akkus vorwärmen)
+  windGelbAnteil: 2 / 3,                           // Gelb ab diesem Anteil der Herstellergrenze – eigene Reserve (Platzhalter)
   sicht: { erschwertUnter: 3000, unmoeglichUnter: 800 }, // m – PLATZHALTER
   kp: { gelbAb: 4, rotAb: 5 },                     // PLATZHALTER
   // Wolkenuntergrenze (BKN/OVC/VV) im METAR, umgerechnet auf Höhe über NN, verglichen mit
@@ -229,6 +229,36 @@ const CONFIG = {
   dipulMapLayers: 'guhefvDdbalHmwrcnztsGABxjiypEoCqk',
   dipulAirfieldLayers: 'dbaHcGE'
 };
+
+// Drohnen-Profile nach Herstellerangabe (Datenblätter, Stand 12/2026). Modelle mit gleichen Grenzwerten zusammengefasst.
+//   wind = max. Windwiderstandsfähigkeit (m/s), tMin/tMax = Betriebstemperatur (°C), ip = Schutzart (leer = keine)
+//   rain = Regen-Grenze in mm/h: mit IP55 laut M400-FAQ max. 100 mm / 24 h (≈ 4,2 mm/h); ohne IP-Schutz: kein Regen
+const DRONES = [
+  { id: 'm400', name: 'DJI M400 / M350 RTK', wind: 12, tMin: -20, tMax: 50, ip: 'IP55', rain: 4.2,
+    rainTxt: 'M400: max. 100 mm in 24 h',
+    src: [['M400', 'https://enterprise.dji.com/matrice-400/specs'], ['M350 RTK', 'https://enterprise.dji.com/matrice-350-rtk/specs']] },
+  { id: 'm4', name: 'DJI Matrice 4T/4E · Mavic 3T · Mini 5 Pro', wind: 12, tMin: -10, tMax: 40, ip: '', rain: 0,
+    src: [['Matrice 4', 'https://enterprise.dji.com/matrice-4-series/specs'], ['Mavic 3T', 'https://enterprise.dji.com/mavic-3-enterprise/specs'],
+      ['Mini 5 Pro', 'https://www.dji.com/mini-5-pro/specs']] },
+  { id: 'h520', name: 'Yuneec H520', wind: 13.9, tMin: 0, tMax: 40, ip: '', rain: 0,
+    windTxt: 'Yuneec: bis 6 Bft (≈ 50 km/h)',
+    src: [['H520', 'https://us.yuneec.com/h520-series/info/']] },
+  { id: 'mini3', name: 'DJI Mini 3 Pro · Lito X1', wind: 10.7, tMin: -10, tMax: 40, ip: '', rain: 0,
+    src: [['Mini 3 Pro', 'https://www.dji.com/support/product/mini-3-pro'], ['Lito X1', 'https://www.dji.com/lito-x1/specs']] },
+  { id: 'spark', name: 'DJI Spark', wind: 10, tMin: 0, tMax: 40, ip: '', rain: 0,
+    windTxt: 'Handbuch: nicht über 10 m/s',
+    src: [['Spark', 'https://www.dji.com/support/product/spark']] },
+  { id: 'neo', name: 'DJI Neo', wind: 8, tMin: -10, tMax: 40, ip: '', rain: 0,
+    src: [['Neo', 'https://www.dji.com/neo/specs']] }
+];
+let DRONE = DRONES[0];
+// Grenzwerte des Profils in CONFIG übernehmen – alle Bewertungen lesen von dort
+function applyDrone(id) {
+  DRONE = DRONES.find(d => d.id === id) || DRONES[0];
+  CONFIG.wind = { rotAb: DRONE.wind, gelbAb: Math.round(DRONE.wind * CONFIG.windGelbAnteil) };
+  CONFIG.precip = DRONE.rain > 0 ? { gelbAb: 0.1, rotAb: DRONE.rain } : { gelbAb: 0, rotAb: 0 };
+  CONFIG.temp = { ...CONFIG.temp, min: DRONE.tMin, max: DRONE.tMax };
+}
 
 // METAR-Stationen (DE + Grenzregion): [ICAO, lat, lon, Platzhöhe ft] aus OurAirports, Stand 12/2026
 const METAR_STATIONS = [["EBLG",50.639,5.444,659],["EDAC",50.982,12.506,640],["EDAH",53.879,14.152,94],["EDBN",53.602,13.306,228],
@@ -848,7 +878,7 @@ const WMO = { 0: 'klar', 1: 'überwiegend klar', 2: 'teils bewölkt', 3: 'bedeck
 function dir16(d) { return d == null ? '' : ['N', 'NNO', 'NO', 'ONO', 'O', 'OSO', 'SO', 'SSO', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'][Math.round(d / 22.5) % 16]; }
 // Ampelklassen nach Drohnen-Grenzwerten
 const clsWind = v => v == null ? 'x' : v > CONFIG.wind.rotAb ? 'r' : v >= CONFIG.wind.gelbAb ? 'y' : 'g';
-const clsPrecip = (v, code) => (code >= 95 || v > CONFIG.precip.rotAb) ? 'r' : v >= CONFIG.precip.gelbAb ? 'y' : 'g';
+const clsPrecip = (v, code) => (code >= 95 || v > CONFIG.precip.rotAb) ? 'r' : (CONFIG.precip.gelbAb > 0 && v >= CONFIG.precip.gelbAb) ? 'y' : 'g';
 const clsTemp = v => v == null ? 'x' : (v < CONFIG.temp.min || v > CONFIG.temp.max) ? 'r' : v < CONFIG.temp.kaltUnter ? 'o' : 'g';
 const clsVis = v => v == null ? 'x' : v < CONFIG.sicht.unmoeglichUnter ? 'r' : v < CONFIG.sicht.erschwertUnter ? 'y' : 'g';
 const kpCls = k => k == null ? 'x' : k >= CONFIG.kp.rotAb ? 'r' : k >= CONFIG.kp.gelbAb ? 'y' : 'g';
@@ -1034,7 +1064,7 @@ function renderAll() {
   } else gOrt += row('Flugverbotszone', pending(S.zones));
   gOrt += '</div>';
 
-  let gWetter = `<div class="group"><div class="gtitle">Wetter</div>`;
+  let gWetter = `<div class="group"><div class="gtitle">Wetter · bewertet für ${esc(DRONE.name)}</div>`;
   if (wv) {
     gWetter += row('Niederschlag', chip(wv.precip.txt, wv.precip.cls), `${num(wv.pr, 1)} mm/h · ${esc(WMO[wv.code] ?? '')}`, 'dWetter')
       + row('Wind', chip(wv.wind.txt, wv.wind.cls),
@@ -1141,14 +1171,16 @@ function renderWetterSec(wv) {
         <li>Wind und Böen in m/s, Pfeil zeigt, <b>wohin</b> der Wind weht</li>
         <li>Niederschlag in mm/h, darunter die Wahrscheinlichkeit</li>
       </ul>
-      <div class="gtitle">Farben (DJI M350 RTK / M400)</div>
+      <div class="gtitle">Farben (${esc(DRONE.name)})</div>
       <ul>
-        <li><span class="sw r"></span>über ${CONFIG.wind.rotAb} m/s Wind oder Böen – Herstellergrenze</li>
-        <li><span class="sw r"></span>über ${num(CONFIG.precip.rotAb, 1)} mm/h Regen – M400: max. 100 mm in 24 h</li>
+        <li><span class="sw r"></span>über ${Number.isInteger(CONFIG.wind.rotAb) ? CONFIG.wind.rotAb : num(CONFIG.wind.rotAb, 1)} m/s Wind oder Böen – ${esc(DRONE.windTxt || 'Herstellergrenze')}</li>
+        ${DRONE.rain > 0 ? `<li><span class="sw r"></span>über ${num(CONFIG.precip.rotAb, 1)} mm/h Regen – ${esc(DRONE.rainTxt)} (${DRONE.ip})</li>`
+          : `<li><span class="sw r"></span>jeder Niederschlag – kein Wasserschutz (IP) angegeben</li>`}
         <li><span class="sw r"></span>unter ${CONFIG.temp.min} °C oder über ${CONFIG.temp.max} °C – Betriebsbereich</li>
         <li><span class="sw y"></span>ab ${CONFIG.wind.gelbAb} m/s Wind – eigene Reserve (Platzhalter)</li>
         <li><span class="sw o"></span>unter ${CONFIG.temp.kaltUnter} °C – Akkus vorwärmen</li>
       </ul>
+      <p class="dim">Grenzwerte: ${DRONE.src.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')} (Herstellerdatenblatt)</p>
       <p class="dim">Modellprognose (DWD ICON über Open-Meteo), keine Messung.</p>
     </div>`;
   setSec('dWetter', `${num(wv.temp)} °C · Wind ${num(wv.windAlt)} m/s in ${wv.hA} m`, html);
@@ -1188,7 +1220,7 @@ function renderOrtSec() {
 
 function summaryText() {
   const L2 = [], a = S.addr && !S.addr.error ? S.addr : null, zv = zoneView(), wv = wxView();
-  L2.push(`SORA ${fmtDate(S.t)} ${fmtTime(S.t)} LT`);
+  L2.push(`SORA ${fmtDate(S.t)} ${fmtTime(S.t)} LT · ${DRONE.name}`);
   if (a) L2.push(`${a.strasse}, ${[a.plz, a.ort].filter(Boolean).join(' ')}${a.ortsteil ? ' (' + a.ortsteil + ')' : ''}, ${a.landkreis}`);
   L2.push(`UTMREF ${toMGRS(S.lat, S.lon)}${S.src ? ` (Eingabe ${S.src.kind === 'GPS' ? 'GPS' : S.src.kind}, ${fmtAcc(S.src.acc)})` : ''}`);
   if (zv) {
@@ -1240,6 +1272,10 @@ function suggestCoords() {
 }
 $('#q').addEventListener('input', suggestCoords);
 $('#agl').onchange = () => renderAll();
+// Drohnen-Auswahl: immer mit M400 / M350 RTK starten (bewusst nicht gespeichert)
+$('#drone').innerHTML = DRONES.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+applyDrone(DRONES[0].id);
+$('#drone').onchange = () => { applyDrone($('#drone').value); renderAll(); };
 // METAR-Gruppe antippen (Handy, kein Hover) → Klartext einblenden
 document.addEventListener('click', e => { const t = e.target.closest('.mt'); if (t) toast(t.title, 4500); });
 document.addEventListener('keydown', e => { const t = e.target.closest?.('.mt'); if (t && e.key === 'Enter') toast(t.title, 4500); });
