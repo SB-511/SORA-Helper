@@ -481,9 +481,11 @@ function parseCoords(q) {
   if (parts.length === 2) {
     const v = p => (p.d + p.m / 60 + (p.s || 0) / 3600) * (/[SW]/.test(p.h) ? -1 : 1);
     const [a, b] = /[NS]/.test(parts[0].h) ? [parts[0], parts[1]] : [parts[1], parts[0]];
-    const kind = a.s != null || b.s != null ? 'Grad/Min/Sek' : 'Grad + Dezimalminuten';
+    const kind = a.s != null || b.s != null ? 'Grad/Min/Sek' : /[.,]/.test(String(a.m) + String(b.m)) ? 'Grad + Dezimalminuten' : 'Grad/Min';
     return withAcc(v(a), v(b), kind, a.step, b.step);
   }
+  // Getrennt eingegebene Ost-/Nordwerte unterschiedlicher Länge ("51006 255") nicht stillschweigend neu aufteilen
+  if (mgrsGroupsUneven(t)) return null;
   const g = parseMGRS(t);
   if (g) {
     const half = 10 ** (5 - g.precision) / 2;   // Planquadrat-Seite / 2
@@ -501,10 +503,16 @@ function fmtAcc(m) {
 const ACC_WARN = 50;   // ab ± 50 m Eingabe-Ungenauigkeit warnen und den möglichen Bereich auf der Karte zeigen
 // Liegt der Punkt grob in Deutschland? (für den Hinweis „Breite/Länge vertauscht?“)
 const inDE = (lat, lon) => lat > 47 && lat < 55.2 && lon > 5.5 && lon < 15.5;
+function mgrsGroupsUneven(q) {
+  const g = q.trim().match(/^\d{1,2}\s*[A-Z]\s*[A-Z]{2}\s*(\d+)\s+(\d+)$/i);
+  return !!g && g[1].length !== g[2].length;
+}
 // Hinweis, warum eine Eingabe, die nach UTMREF aussieht, nicht erkannt wird
 function mgrsHint(q) {
   const s = q.toUpperCase().replace(/\s+/g, '');
   if (!/^\d{1,2}[A-Z]/.test(s)) return '';
+  const g = q.trim().match(/^\d{1,2}\s*[A-Z]\s*[A-Z]{2}\s*(\d+)\s+(\d+)$/i);
+  if (g && g[1].length !== g[2].length) return `UTMREF: Ostwert hat ${g[1].length}, Nordwert ${g[2].length} Ziffern – beide müssen gleich lang sein`;
   const m = s.match(/^(\d{1,2})([A-Z])([A-Z]?)([A-Z]?)(\d*)$/);
   if (!m) return 'UTMREF: Format z. B. „32U MV 51006 25544“';
   if (!m[3] || !m[4]) return 'UTMREF: Planquadrat (zwei Buchstaben, z. B. „MV“) fehlt noch';
