@@ -558,7 +558,8 @@ function setMapFs(on) {
     if (on && de.requestFullscreen && !document.fullscreenElement) de.requestFullscreen().catch(() => {});
     if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   } catch (e) { /* kein echtes Vollbild möglich – CSS reicht */ }
-  setTimeout(() => { map.invalidateSize(); if (S.lat != null) map.panTo([S.lat, S.lon]); }, 120);
+  // Nur die neue Größe übernehmen – der sichtbare Ausschnitt bleibt, wie der Nutzer ihn gerade hat
+  setTimeout(() => map.invalidateSize(), 120);
 }
 L.Control.Fs = L.Control.extend({
   options: { position: 'topleft' },
