@@ -94,7 +94,16 @@
   table.wx { width: 100%; border-collapse: separate; border-spacing: 3px; font-size: 14px; }
   table.wx th { color: var(--dim); font-weight: 500; text-align: left; padding: 2px 4px; font-size: 13px; line-height: 1.2; }
   table.wx td.x { white-space: normal; font-size: 12px; }
-  .mg { border-radius: 4px; padding: 0 3px; font-weight: 700; }
+  .mt { cursor: help; text-decoration: underline dotted var(--dim); text-underline-offset: 3px; }
+  .mt:hover, .mt:focus-visible { color: #fff; text-decoration-color: var(--text); outline: none; }
+  .mg { border-radius: 4px; padding: 0 3px; font-weight: 700; text-decoration: none; }
+  .gflex { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .coords { font-family: var(--mono); font-weight: 400; letter-spacing: 0; color: var(--dim); font-size: 12px; text-align: right; user-select: all; }
+  .coords .src { font-family: system-ui, sans-serif; color: var(--sub); }
+  #toast { max-width: min(92vw, 520px); text-align: center; }
+  .dpill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-weight: 700; }
+  .dp-r { background: rgba(215,58,55,.45); color: #ffd0ce; }
+  .dp-y { background: rgba(227,179,65,.32); color: #ffe9a8; }
   .mg-y { background: rgba(227,179,65,.32); color: #ffe9a8; }
   .mg-o { background: rgba(212,112,15,.40); color: #ffd3a6; }
   .mg-r { background: rgba(215,58,55,.45); color: #ffd0ce; }
@@ -337,7 +346,11 @@ async function fetchT(url, ms = 15000, opts = {}) {
   } catch (e) { throw new Error(e.name === 'AbortError' ? 'Zeitüberschreitung' : e.message); }
   finally { clearTimeout(t); }
 }
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.opacity = 1; setTimeout(() => t.style.opacity = 0, 1800); }
+let toastTimer;
+function toast(msg, ms = 1800) {
+  const t = $('#toast'); t.textContent = msg; t.style.opacity = 1;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.opacity = 0, ms);
+}
 async function copyText(txt) {
   try { await navigator.clipboard.writeText(txt); }
   catch { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
@@ -372,6 +385,71 @@ function toMGRS(lat, lon) {
   const col = ['ABCDEFGH', 'JKLMNPQR', 'STUVWXYZ'][(zone - 1) % 3][Math.floor(E / 100000) - 1];
   const row = 'ABCDEFGHJKLMNPQRSTUV'[(Math.floor(Nn / 100000) + (zone % 2 === 0 ? 5 : 0)) % 20];
   return `${zone}${band} ${col}${row} ${String(Math.floor(E % 100000)).padStart(5, '0')} ${String(Math.floor(Nn % 100000)).padStart(5, '0')}`;
+}
+// UTM → Lat/Lon (WGS84)
+function utmToLatLon(zone, E, N, north = true) {
+  const a = 6378137, f = 1 / 298.257223563, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2);
+  const x = E - 500000, y = north ? N : N - 10000000;
+  const mu = y / k0 / (a * (1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 ** 3 / 256));
+  const e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+  const phi1 = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu) + (21 * e1 * e1 / 16 - 55 * e1 ** 4 / 32) * Math.sin(4 * mu)
+    + (151 * e1 ** 3 / 96) * Math.sin(6 * mu) + (1097 * e1 ** 4 / 512) * Math.sin(8 * mu);
+  const s = Math.sin(phi1), c = Math.cos(phi1), t = Math.tan(phi1);
+  const N1 = a / Math.sqrt(1 - e2 * s * s), T1 = t * t, C1 = ep2 * c * c, R1 = a * (1 - e2) / Math.pow(1 - e2 * s * s, 1.5), D = x / (N1 * k0);
+  const lat = phi1 - (N1 * t / R1) * (D * D / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * ep2) * D ** 4 / 24
+    + (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * ep2 - 3 * C1 * C1) * D ** 6 / 720);
+  const lon = (D - (1 + 2 * T1 + C1) * D ** 3 / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * ep2 + 24 * T1 * T1) * D ** 5 / 120) / c;
+  return { lat: lat * 180 / Math.PI, lon: (zone - 1) * 6 - 180 + 3 + lon * 180 / Math.PI };
+}
+// UTMREF/MGRS-Text → Lat/Lon, z. B. "32U MV 51006 25544" oder "32UMV51002554"
+function parseMGRS(str) {
+  const s = String(str).toUpperCase().replace(/\s+/g, '');
+  const m = s.match(/^(\d{1,2})([C-HJ-NP-X])([A-HJ-NP-Z])([A-HJ-NP-V])(\d*)$/);
+  if (!m || m[5].length % 2 || m[5].length > 10) return null;
+  const zone = +m[1], band = m[2], digits = m[5], half = digits.length / 2;
+  if (zone < 1 || zone > 60) return null;
+  const colIdx = ['ABCDEFGH', 'JKLMNPQR', 'STUVWXYZ'][(zone - 1) % 3].indexOf(m[3]);
+  let rowIdx = 'ABCDEFGHJKLMNPQRSTUV'.indexOf(m[4]) - (zone % 2 === 0 ? 5 : 0); if (rowIdx < 0) rowIdx += 20;
+  if (colIdx < 0) return null;
+  const scale = 10 ** (5 - half), off = half < 5 ? scale / 2 : 0;          // Mitte des Planquadrats
+  const E = (colIdx + 1) * 100000 + (half ? +digits.slice(0, half) * scale : 0) + off;
+  let N = rowIdx * 100000 + (half ? +digits.slice(half) * scale : 0) + off;
+  const latMin = -80 + 'CDEFGHJKLMNPQRSTUVWX'.indexOf(band) * 8, north = band >= 'N';
+  for (let i = 0; i < 10 && utmToLatLon(zone, E, N, north).lat < latMin - 0.5; i++) N += 2000000;  // ins Breitenband schieben
+  return { ...utmToLatLon(zone, E, N, north), precision: half };
+}
+// Koordinaten-Eingabe erkennen: Dezimalgrad, Grad/Minuten/Sekunden oder UTMREF
+function parseCoords(q) {
+  const t = q.trim().toUpperCase();
+  // Dezimalgrad: "48.98087, 8.33042" · "48,98087 8,33042" · "48.98087,8.33042" · "48.98 N 8.33 E"
+  if (!/['′"″]/.test(t)) {
+    const s = t.replace(/°/g, ' ');
+    let parts = s.split(/\s*;\s*|\s+|,\s+/).filter(Boolean);
+    if (parts.length === 1 && (s.match(/,/g) || []).length === 1) parts = s.split(',');
+    const nums = [];
+    for (const p of parts) {
+      const m = p.match(/^([NSEOW])?(-?\d+(?:[.,]\d+)?)([NSEOW])?$/);
+      if (m) nums.push({ v: +m[2].replace(',', '.'), h: m[1] || m[3] || '' });
+      else if (/^[NSEOW]$/.test(p) && nums.length) nums[nums.length - 1].h = p;
+      else { nums.length = 0; break; }
+    }
+    if (nums.length === 2) {
+      let [a, b] = nums;
+      if (/[EOW]/.test(a.h) || /[NS]/.test(b.h)) [a, b] = [b, a];                   // "8.33 E 48.98 N"
+      const lat = a.h === 'S' ? -a.v : a.v, lon = b.h === 'W' ? -b.v : b.v;
+      if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { lat, lon, src: 'Dezimalgrad' };
+    }
+  }
+  const dms = /(\d+)\s*°\s*(\d+)\s*['′]\s*(?:(\d+(?:[.,]\d+)?)\s*["″]?)?\s*([NSEOW])/gi;
+  const parts = [...t.matchAll(dms)].map(p => [p[0], p[1], p[2], p[3] && p[3].replace(',', '.'), p[4]]);
+  if (parts.length === 2) {
+    const v = p => (+p[1] + +p[2] / 60 + (+p[3] || 0) / 3600) * (/[SW]/i.test(p[4]) ? -1 : 1);
+    const [a, b] = /[NS]/i.test(parts[0][4]) ? [parts[0], parts[1]] : [parts[1], parts[0]];
+    return { lat: v(a), lon: v(b), src: 'Grad/Min/Sek' };
+  }
+  const g = parseMGRS(t);
+  if (g) return { lat: g.lat, lon: g.lon, src: `UTMREF (${g.precision ? 10 ** (5 - g.precision) + ' m' : '100 km'} genau)` };
+  return null;
 }
 
 // ============================================================================
@@ -438,8 +516,8 @@ L.control.layers(Object.fromEntries(BASES.map(b => [b.name, b.layer])),
 let marker = null, ring = null;
 map.on('click', e => setLocation(e.latlng.lat, e.latlng.lng));
 
-function setLocation(lat, lon, { pan = false } = {}) {
-  S.lat = +lat; S.lon = +lon;
+function setLocation(lat, lon, { pan = false, src = '' } = {}) {
+  S.lat = +lat; S.lon = +lon; S.src = src;   // src: wie die Eingabe erkannt wurde (nur bei Koordinaten im Suchfeld)
   store.set('last', { lat: S.lat, lon: S.lon });
   if (!marker) {
     marker = L.marker([S.lat, S.lon], { draggable: true }).addTo(map);
@@ -486,8 +564,8 @@ async function loadAddress(lat, lon) {
   };
 }
 async function searchAddress(q) {
-  const m = q.match(/^\s*(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)\s*$/);
-  if (m) { setLocation(+m[1].replace(',', '.'), +m[2].replace(',', '.'), { pan: true }); return; }
+  const c = parseCoords(q);
+  if (c) { setLocation(c.lat, c.lon, { pan: true, src: `${c.src}: ${q.trim()}` }); return; }
   $('#results').innerHTML = '<span class="load">suche …</span>';
   try {
     const list = await (await fetchT(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&countrycodes=de&limit=6&accept-language=de`)).json();
@@ -624,39 +702,85 @@ const clsTemp = v => v == null ? 'x' : (v < CONFIG.temp.min || v > CONFIG.temp.m
 const clsVis = v => v == null ? 'x' : v < CONFIG.sicht.unmoeglichUnter ? 'r' : v < CONFIG.sicht.erschwertUnter ? 'y' : 'g';
 const kpCls = k => k == null ? 'x' : k >= CONFIG.kp.rotAb ? 'r' : k >= CONFIG.kp.gelbAb ? 'y' : 'g';
 
-// METAR mit eingefärbten Gruppen (gleiche Grenzwerte wie die Wetter-Tabelle). Grün bleibt ungefärbt.
+// METAR: jede Gruppe mit Klartext (Hover / Antippen), relevante Gruppen eingefärbt
+// (gleiche Grenzwerte wie die Wetter-Tabelle). Grün bleibt ungefärbt.
+const WX_PHEN = { DZ: 'Niesel', RA: 'Regen', SN: 'Schnee', SG: 'Schneegriesel', IC: 'Eisnadeln', PL: 'Eiskörner', GR: 'Hagel', GS: 'Graupel',
+  UP: 'unbekannter Niederschlag', BR: 'Dunst', FG: 'Nebel', FU: 'Rauch', VA: 'Vulkanasche', DU: 'Staub', SA: 'Sand', HZ: 'trübe Luft',
+  PO: 'Staubwirbel', SQ: 'Sturmböen', FC: 'Trichterwolke', SS: 'Sandsturm', DS: 'Staubsturm' };
+const DIR_DE = { N: 'Norden', NE: 'Nordosten', E: 'Osten', SE: 'Südosten', S: 'Süden', SW: 'Südwesten', W: 'Westen', NW: 'Nordwesten' };
+const CLOUD_DE = { FEW: 'Wenige Wolken (1–2/8)', SCT: 'Aufgelockerte Bewölkung (3–4/8)', BKN: 'Aufgebrochene Bewölkung (5–7/8)', OVC: 'Bedeckt (8/8)' };
+const ftM = ft => `${ft} ft (${Math.round(ft * 0.3048)} m)`;
 function metarHtml(raw) {
   const ceil = ft => ft < CONFIG.wolken.rotUnterFt ? 'r' : ft < CONFIG.wolken.gelbUnterFt ? 'y' : 'g';
-  const tag = (tok, cls, title) => cls === 'g' || cls === 'x' || !cls ? esc(tok)
-    : `<span class="mg mg-${cls}" title="${esc(title)}">${esc(tok)}</span>`;
+  const tag = (tok, cls, title) => !title ? esc(tok)
+    : `<span class="mt${cls === 'r' || cls === 'y' || cls === 'o' ? ' mg mg-' + cls : ''}" title="${esc(title)}" tabindex="0">${esc(tok)}</span>`;
+  const kt = v => `${+v} kt (${num(+v * 0.5144)} m/s)`;
   let m;
-  return raw.split(/\s+/).map(tok => {
+  return raw.split(/\s+/).map((tok, i) => {
+    if (tok === 'METAR') return tag(tok, '', 'Routine-Wettermeldung eines Flugplatzes');
+    if (tok === 'SPECI') return tag(tok, '', 'Sonder-Wettermeldung');
+    if (i === 1 && /^[A-Z]{4}$/.test(tok)) return tag(tok, '', `Station ${tok}`);
+    if ((m = tok.match(/^(\d{2})(\d{2})(\d{2})Z$/))) {
+      const d = new Date(); d.setUTCDate(+m[1]); d.setUTCHours(+m[2], +m[3], 0, 0);
+      return tag(tok, '', `Beobachtet am ${+m[1]}. um ${m[2]}:${m[3]} UTC (${fmtTime(d)} Uhr Ortszeit)`);
+    }
+    if (tok === 'AUTO') return tag(tok, '', 'Automatische Meldung (ohne Beobachter)');
+    if (tok === 'COR') return tag(tok, '', 'Korrigierte Meldung');
     // Wind: 24012G25KT / VRB03KT / 27008MPS
     if ((m = tok.match(/^(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)$/))) {
       const f = m[4] === 'KT' ? 0.5144 : 1, ms = Math.max(+m[2], +(m[3] || 0)) * f;
-      return tag(tok, clsWind(ms), `Wind${m[3] ? '/Böen' : ''} ${num(ms)} m/s`);
+      const sp = v => m[4] === 'KT' ? kt(v) : `${+v} m/s`;
+      const txt = +m[2] === 0 && !m[3] ? 'Windstille'
+        : `Wind ${m[1] === 'VRB' ? 'aus wechselnden Richtungen' : `aus ${+m[1]}°`} mit ${sp(m[2])}${m[3] ? `, Böen ${sp(m[3])}` : ''}`;
+      return tag(tok, clsWind(ms), txt);
     }
-    // Sicht: 4 Ziffern (9999 = ≥ 10 km)
-    if ((m = tok.match(/^(\d{4})(NDV|N|NE|E|SE|S|SW|W|NW)?$/))) return tag(tok, clsVis(+m[1] === 9999 ? 10000 : +m[1]), `Sicht ${m[1]} m`);
-    // Wettererscheinungen: -RA, +SHRA, TSRA, FG, BR, VCSH …
+    if ((m = tok.match(/^(\d{3})V(\d{3})$/))) return tag(tok, '', `Windrichtung schwankt zwischen ${+m[1]}° und ${+m[2]}°`);
+    if (tok === 'CAVOK') return tag(tok, '', 'CAVOK: Sicht 10 km oder mehr, keine Wolken unter 5000 ft, kein signifikantes Wetter');
+    // Sicht: 4 Ziffern (9999 = ≥ 10 km), ggf. mit Richtung
+    if ((m = tok.match(/^(\d{4})(NDV|N|NE|E|SE|S|SW|W|NW)?$/))) {
+      const v = +m[1], txt = v === 9999 ? 'Sicht 10 km oder mehr' : `Sicht ${v} m`;
+      return tag(tok, clsVis(v === 9999 ? 10000 : v), txt + (m[2] && m[2] !== 'NDV' ? ` Richtung ${DIR_DE[m[2]]}` : ''));
+    }
+    // Pistensichtweite: R23/1800U, R05/P2000N, R27L/M0050V0200D
+    if ((m = tok.match(/^R(\d{2}[LRC]?)\/([PM])?(\d{4})(?:V([PM])?(\d{4}))?([UDN])?$/))) {
+      const pre = p => p === 'P' ? 'über ' : p === 'M' ? 'unter ' : '';
+      const tr = { U: ', steigend', D: ', fallend', N: ', unverändert' }[m[6]] || '';
+      return tag(tok, '', `Pistensichtweite Piste ${m[1]}: ${pre(m[2])}${+m[3]} m${m[5] ? ` bis ${pre(m[4])}${+m[5]} m` : ''}${tr}`);
+    }
+    // Wettererscheinungen: -RA, +SHRA, TSRA, BCFG, VCSH …
     if ((m = tok.match(/^(\+|-|VC)?(MI|BC|PR|DR|BL|SH|TS|FZ)?((?:DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PO|SQ|FC|SS|DS)*)$/)) && (m[2] || m[3])) {
       const severe = m[1] === '+' || /TS|FZ/.test(m[2] || '') || /GR|GS|FG|SQ|FC|SS|DS|PL|IC/.test(m[3]);
-      return tag(tok, severe ? 'r' : 'y', 'Wettererscheinung');
+      let t = (m[3].match(/../g) || []).map(c => WX_PHEN[c]).join(' und ');
+      t = { SH: t ? t + 'schauer' : 'Schauer', TS: 'Gewitter' + (t ? ' mit ' + t : ''), FZ: 'gefrierender ' + t, BC: t + 'schwaden',
+        MI: 'flacher ' + t, PR: 'teilweise ' + t, DR: 'fegender ' + t, BL: 'treibender ' + t }[m[2]] || t;
+      t += { '-': ' (leicht)', '+': ' (stark)', VC: ' in der Umgebung' }[m[1]] || '';
+      return tag(tok, severe ? 'r' : 'y', t.charAt(0).toUpperCase() + t.slice(1));
     }
-    // Wolken / Vertikalsicht: BKN004, OVC008CB, VV002
-    if ((m = tok.match(/^(FEW|SCT|BKN|OVC)(\d{3})(CB|TCU)?$/))) {
-      const ft = +m[2] * 100, base = /BKN|OVC/.test(m[1]) ? ceil(ft) : 'g';
+    // Wolken / Vertikalsicht: BKN004, OVC008CB, VV002, OVC///, VV///
+    if ((m = tok.match(/^(FEW|SCT|BKN|OVC)(\d{3}|\/\/\/)(CB|TCU|\/\/\/)?$/))) {
+      const known = m[2] !== '///', ft = known ? +m[2] * 100 : null;
+      const base = !known ? 'y' : /BKN|OVC/.test(m[1]) ? ceil(ft) : 'g';
       const cls = m[3] === 'CB' ? 'r' : m[3] === 'TCU' && base === 'g' ? 'y' : base;
-      return tag(tok, cls, `Wolken ab ${ft} ft${m[3] ? ' (' + m[3] + ')' : ''}`);
+      const typ = { CB: ', Cumulonimbus (Gewitterwolke)', TCU: ', aufgetürmte Quellwolken' }[m[3]] || '';
+      return tag(tok, cls, `${CLOUD_DE[m[1]]} ${known ? 'ab ' + ftM(ft) + ' über Grund' : 'in unbekannter Höhe'}${typ}`);
     }
-    if ((m = tok.match(/^VV(\d{3})$/))) return tag(tok, ceil(+m[1] * 100), `Vertikalsicht ${+m[1] * 100} ft`);
-    if (tok === 'VV///') return tag(tok, 'r', 'Himmel nicht erkennbar (Vertikalsicht unbekannt)');
-    if ((m = tok.match(/^(FEW|SCT|BKN|OVC)\/\/\/(CB|TCU)?$/))) return tag(tok, m[2] === 'CB' ? 'r' : 'y', 'Wolkenuntergrenze unbekannt');
+    if ((m = tok.match(/^VV(\d{3})$/))) return tag(tok, ceil(+m[1] * 100), `Himmel nicht erkennbar, Vertikalsicht ${ftM(+m[1] * 100)}`);
+    if (tok === 'VV///') return tag(tok, 'r', 'Himmel nicht erkennbar, Vertikalsicht unbekannt');
+    if (tok === 'NSC') return tag(tok, '', 'Keine signifikante Bewölkung');
+    if (tok === 'NCD') return tag(tok, '', 'Keine Wolken erkannt (automatisch)');
+    if (tok === 'SKC' || tok === 'CLR') return tag(tok, '', 'Wolkenlos');
+    if (/^\/+$/.test(tok)) return tag(tok, '', 'Nicht beobachtet / nicht verfügbar');
     // Temperatur/Taupunkt: 02/M03
     if ((m = tok.match(/^(M?\d{2})\/(M?\d{2})?$/))) {
-      const t = +m[1].replace('M', '-');
-      return tag(tok, clsTemp(t), `Temperatur ${t} °C`);
+      const t = +m[1].replace('M', '-'), td = m[2] ? +m[2].replace('M', '-') : null;
+      return tag(tok, clsTemp(t), `Temperatur ${t} °C${td != null ? `, Taupunkt ${td} °C` : ''}`);
     }
+    if ((m = tok.match(/^Q(\d{4})$/))) return tag(tok, '', `Luftdruck (QNH) ${+m[1]} hPa`);
+    if ((m = tok.match(/^A(\d{4})$/))) return tag(tok, '', `Luftdruck (QNH) ${(+m[1] / 100).toFixed(2)} inHg`);
+    if (tok === 'NOSIG') return tag(tok, '', 'Keine wesentliche Änderung in den nächsten 2 Stunden erwartet');
+    if (tok === 'TEMPO') return tag(tok, '', 'Zeitweise in den nächsten 2 Stunden:');
+    if (tok === 'BECMG') return tag(tok, '', 'Übergang in den nächsten 2 Stunden zu:');
+    if (tok === 'RMK') return tag(tok, '', 'Bemerkungen:');
     return esc(tok);
   }).join(' ');
 }
@@ -724,7 +848,7 @@ const dipulAt = (lat, lon, layers = CONFIG.dipulMapLayers, zoom = 14) =>
 const dipulLink = (layers, zoom) => dipulAt(S.lat, S.lon, layers, zoom);
 // Flugplatz-Name als Link: öffnet dipul Map-Tool zentriert auf den Platz
 const afLink = x => x.c ? `<a class="aflink" href="${dipulAt(x.c.lat, x.c.lon, CONFIG.dipulMapLayers, 14)}" target="_blank" rel="noopener" title="In dipul anzeigen">${esc(x.name)}</a>` : esc(x.name);
-const afList = list => `<ul class="afl">${list.map(x => `<li><span>${afLink(x)}</span><span>${fmtKm(x.cd)} ${arrow(x.cb, dir8(x.cb))}</span></li>`).join('')}</ul>`;
+const afList = list => `<ul class="afl">${list.map(x => `<li><span>${afLink(x)}</span><span>${distPill(x.d, `${fmtKm(x.cd)} ${arrow(x.cb, dir8(x.cb))}`)}</span></li>`).join('')}</ul>`;
 
 function renderAll() {
   if (S.lat == null) return;
@@ -732,7 +856,10 @@ function renderAll() {
   const zv = zoneView(), wv = wxView(), a = S.addr && !S.addr.error ? S.addr : null;
 
   // ---------- Übersicht (Reihenfolge wie Papierbogen) ----------
-  const gEinsatz = `<div class="group"><div class="gtitle">Einsatz</div>
+  // Koordinaten zur Kontrolle (z. B. nach Eingabe von UTMREF im Suchfeld)
+  const coordTxt = `<span class="coords">${S.lat.toFixed(5)}, ${S.lon.toFixed(5)}<br>${toMGRS(S.lat, S.lon)}` +
+    `${S.src ? `<br><span class="src">erkannt als ${esc(S.src)}</span>` : ''}</span>`;
+  const gEinsatz = `<div class="group"><div class="gtitle gflex"><span>Einsatz</span>${coordTxt}</div>
     ${row('Datum / Uhrzeit', `${fmtDate(S.t)}, ${fmtTime(S.t)} LT`, '', 'dOrt')}
     ${a ? row('Straße', esc(a.strasse || '–')) + row('PLZ / Ort', esc([a.plz, a.ort].filter(Boolean).join(' ') || '–'), a.ortsteil ? esc(a.ortsteil) : '')
         + row('Landkreis', esc(a.landkreis || '–')) : row('Adresse', pending(S.addr))}</div>`;
@@ -781,8 +908,15 @@ function renderAll() {
 function zoneItem(x, withLimits = true) {
   const lim = withLimits ? limits(x.props || {}) : '';
   const times = Object.entries(x.props || {}).filter(([k, v]) => /valid|begin|end|from|until|time|date/i.test(k) && v != null && v !== '').map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(' · ');
+  // Luftraum: rot = am Einsatzort, gelb = im Nahbereich; Boden: nur "am Ort" hervorheben
+  const dist = withLimits ? distPill(x.d, dOf(x)) : `<span class="${x.d === 0 ? 'here' : ''}">${dOf(x)}</span>`;
   return `<li><div><div class="nm">${esc(x.name)}</div><div class="meta">${esc(TITLE[x.layer] || x.layer)}${lim ? ' · ' + esc(lim) : ''}${times ? '<br>' + times : ''}</div></div>
-    <div class="dist ${x.d === 0 ? 'here' : ''}">${dOf(x)}</div></li>`;
+    <div class="dist">${dist}</div></li>`;
+}
+// Entfernung als farbige Markierung: d = 0 → im Gebiet (rot), d ≤ Nahbereich oder unbekannt nah (null) → gelb
+function distPill(d, html) {
+  const cls = d === 0 ? 'dp-r' : (d == null || d <= CONFIG.nahbereichKm) ? 'dp-y' : '';
+  return cls ? `<span class="dpill ${cls}">${html}</span>` : html;
 }
 function renderZonesSec(zv) {
   if (!S.zones) return;
@@ -790,7 +924,8 @@ function renderZonesSec(zv) {
   const near = CONFIG.groundNearKm, far = CONFIG.groundKm;
   const ftMsl = S.wx && !S.wx.error ? Math.round((S.wx.elevation + (+$('#agl').value)) * 3.28084) : null;
   let html = `<div class="gtitle">Luftraum (bis ${CONFIG.airZoneKm} km)</div>` +
-    (zv.airZones.length ? `<ul class="list">${zv.airZones.map(x => zoneItem(x)).join('')}</ul>` : '<p class="muted">Keine Kontrollzone, ED-R oder NFZ im Umkreis.</p>') +
+    (zv.airZones.length ? `<ul class="list">${zv.airZones.map(x => zoneItem(x)).join('')}</ul>
+      <p class="dim">Rot: Einsatzort liegt in der Zone · Gelb: weniger als ${fmtKm(CONFIG.nahbereichKm)} entfernt.</p>` : '<p class="muted">Keine Kontrollzone, ED-R oder NFZ im Umkreis.</p>') +
     (ftMsl ? `<p class="dim">Max. Flughöhe hier ≈ ${ftMsl} ft MSL (Gelände ${Math.round(S.wx.elevation)} m + ${$('#agl').value} m AGL)</p>` : '');
   const g = zv.ground, nGround = g.near.length + g.far.length;
   html += `<div class="gtitle">Am Boden (nach Entfernung)</div>`;
@@ -810,8 +945,9 @@ function renderFlugSec(zv) {
   if (!S.zones || S.zones.error) { setSec('dFlug', S.zones ? failTxt() : LOADING, (S.zones ? failTxt(S.zones.error) : LOADING) + btns); return; }
   const list = zv.airfields.slice(0, 6);
   const html = (list.length ? `<ul class="list">${list.map(x => `<li><div><div class="nm">${afLink(x)}</div><div class="meta">${esc(TITLE[x.layer])}${x.d === 0 ? ' · Einsatzort in 1,5-km-Zone' : ''}</div></div>
-      <div class="dist ${x.d === 0 ? 'here' : ''}">${fmtKm(x.cd)} ${arrow(x.cb, dir8(x.cb))}</div></li>`).join('')}</ul>
-      <p class="dim">Entfernung und Richtung zur Platzmitte (aus der dipul-Zone berechnet).</p>`
+      <div class="dist">${distPill(x.d, `${fmtKm(x.cd)} ${arrow(x.cb, dir8(x.cb))}`)}</div></li>`).join('')}</ul>
+      <p class="dim">Entfernung und Richtung zur Platzmitte (aus der dipul-Zone berechnet).
+      Rot: Einsatzort liegt in der 1,5-km-Zone des Platzes · Gelb: Zone weniger als ${fmtKm(CONFIG.nahbereichKm)} entfernt.</p>`
     : `<p class="muted">Kein Flugplatz in ${CONFIG.airfieldSearchKm} km laut dipul.</p>`) + btns;
   setSec('dFlug', list[0] ? `${esc(list[0].name)} · ${fmtKm(list[0].cd)}` : 'keiner in der Nähe', html);
 }
@@ -910,6 +1046,8 @@ function summaryText() {
 $('#btnSearch').onclick = () => $('#q').value.trim() && searchAddress($('#q').value.trim());
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#btnSearch').click(); } });
 $('#agl').onchange = () => renderAll();
+// METAR-Gruppe antippen (Handy, kein Hover) → Klartext einblenden
+document.addEventListener('click', e => { const t = e.target.closest('.mt'); if (t) toast(t.title, 4500); });
 $('#btnGps').onclick = () => {
   if (!navigator.geolocation) return toast('Standort nicht verfügbar');
   toast('Standort wird ermittelt …');
