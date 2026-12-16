@@ -496,10 +496,12 @@ function switchBase(from, reason) {
   map.removeLayer(from.layer); map.addLayer(next.layer);
   mapNote(`⚠ ${from.name} lädt auf diesem Gerät nicht (${reason}) – gewechselt auf ${next.name}.`);
 }
+const baseStats = [];
 BASES.forEach(b => {
-  const st = { ok: 0, err: 0, okZ: {}, errZ: {} };
+  const st = { ok: 0, err: 0, okZ: {}, errZ: {} }; baseStats.push({ b, st });
   b.layer.on('tileload', e => { st.ok++; st.okZ[e.coords.z] = (st.okZ[e.coords.z] || 0) + 1; });
   b.layer.on('tileerror', e => {
+    if (!navigator.onLine) return;                       // Funkloch: kein Kartenproblem, nicht mitzählen
     const z = e.coords.z; st.err++; st.errZ[z] = (st.errZ[z] || 0) + 1;
     const okLower = Object.keys(st.okZ).map(Number).filter(k => k < z);
     if (st.errZ[z] >= 3 && !st.okZ[z] && okLower.length) {
@@ -512,6 +514,13 @@ BASES.forEach(b => {
       }
     } else if (st.err >= 6 && st.ok === 0) switchBase(b, 'keine Kachel geladen');
   });
+});
+// Wieder online (z. B. nach Funkloch auf der Anfahrt): Zähler und Zoom-Begrenzung zurücksetzen, Kacheln neu laden
+window.addEventListener('online', () => {
+  failedBases.clear();
+  baseStats.forEach(({ b, st }) => { Object.assign(st, { ok: 0, err: 0, okZ: {}, errZ: {} }); b.layer.options.maxNativeZoom = b.name.includes('BKG') ? 18 : 19;
+    if (map.hasLayer(b.layer)) b.layer.redraw(); });
+  mapNote('');
 });
 const savedBase = BASES.find(b => b.name === store.get('base')) || BASES[0];
 savedBase.layer.addTo(map);
@@ -623,21 +632,30 @@ function parseGFI(text) {
 }
 // Ebenen ohne Geometrie-Abfrage: nur "am Ort" (d = 0) oder "≤ km" (d = null) bekannt
 async function gfiNear(layers, lat, lon, km) {
-  const get = (half, buf) => fetchT(gfiUrl(lat, lon, layers, half, buf), 20000).then(r => r.text()).then(parseGFI).catch(() => []);
+  const get = (half, buf) => fetchT(gfiUrl(lat, lon, layers, half, buf), 20000).then(r => r.text()).then(parseGFI).catch(() => null);
   const [pt, near] = await Promise.all([get(0.01, 0), get(km, 50)]);
+  // Beide Abfragen gescheitert → Fehler melden statt "keine Zonen" vorzutäuschen
+  if (!pt && !near) throw new Error('dipul antwortet nicht');
   const same = (a, b) => a.layer === b.layer && a.fullName === b.fullName;
-  const list = near.map(z => ({ ...z, d: pt.some(p => same(p, z)) ? 0 : null, approxKm: km }));
-  pt.forEach(p => { if (!list.some(z => same(z, p))) list.push({ ...p, d: 0, approxKm: km }); });
+  const list = (near || []).map(z => ({ ...z, d: pt ? (pt.some(p => same(p, z)) ? 0 : null) : null, approxKm: km }));
+  (pt || []).forEach(p => { if (!list.some(z => same(z, p))) list.push({ ...p, d: 0, approxKm: km }); });
   return list;
 }
 async function loadZones(lat, lon) {
   // Naturschutz und Wohngebiete werden bewusst nicht abgefragt (für die Staffel nicht relevant)
   const [air, ground, extra] = await Promise.all([
-    wfs([...AIRFIELD, ...AIR_ZONES], lat, lon, CONFIG.airfieldSearchKm),
-    wfs(GROUND_WFS, lat, lon, CONFIG.groundKm),
-    gfiNear(AIR_WMS_ONLY, lat, lon, 0.5)
+    wfs([...AIRFIELD, ...AIR_ZONES], lat, lon, CONFIG.airfieldSearchKm).catch(() => null),
+    wfs(GROUND_WFS, lat, lon, CONFIG.groundKm).catch(() => null),
+    gfiNear(AIR_WMS_ONLY, lat, lon, 0.5).catch(() => [])
   ]);
-  return { air, ground, extra };
+  if (air && ground) return { air, ground, extra };
+  // Rückfall, falls der WFS (Geometrien) nicht antwortet: Kartendienst-Abfrage ohne genaue Entfernung
+  // ("am Ort" bzw. "im Umkreis"). Antwortet auch der nicht, wird ein Fehler angezeigt.
+  const [airG, groundG] = await Promise.all([
+    air || gfiNear([...AIRFIELD, ...AIR_ZONES], lat, lon, CONFIG.nahbereichKm),
+    ground || gfiNear(GROUND_WFS, lat, lon, CONFIG.groundKm)
+  ]);
+  return { air: airG, ground: groundG, extra, degraded: true };
 }
 function limits(p) {
   const unit = k => k.endsWith('_m_agl') ? 'm AGL' : k.endsWith('_ft_msl') ? 'ft MSL' : k.endsWith('_ft_agl') ? 'ft AGL' : k.endsWith('_m_msl') ? 'm MSL' : k.endsWith('_fl') ? 'FL' : '';
@@ -689,9 +707,11 @@ function metarInfo(raw) {
     if (obs - now > 2 * 864e5) obs.setUTCMonth(obs.getUTCMonth() - 1);
     ageMin = Math.round((now - obs) / 60000);
   }
+  // Sicht nur aus dem Hauptteil lesen, nicht aus der Trendvorhersage (TEMPO/BECMG)
+  const main = raw.split(/\s(?:TEMPO|BECMG|NOSIG|RMK)\b/)[0];
   let vis = null;
-  if (/\bCAVOK\b/.test(raw)) vis = 10000;
-  else { const v = raw.match(/\s(\d{4})(?:NDV)?\s/); if (v) vis = +v[1] === 9999 ? 10000 : +v[1]; }
+  if (/\bCAVOK\b/.test(main)) vis = 10000;
+  else { const v = main.match(/\s(\d{4})(?:NDV|N|NE|E|SE|S|SW|W|NW)?(?=\s|$)/); if (v) vis = +v[1] === 9999 ? 10000 : +v[1]; }
   return { ageMin, vis };
 }
 
@@ -941,7 +961,8 @@ function renderZonesSec(zv) {
   if (S.zones.error) { setSec('dZonen', failTxt(), failTxt(S.zones.error) + `<div class="btns"><a href="${dipulLink()}" target="_blank" rel="noopener">dipul Map-Tool an dieser Stelle</a></div>`); return; }
   const near = CONFIG.groundNearKm, far = CONFIG.groundKm;
   const ftMsl = S.wx && !S.wx.error ? Math.round((S.wx.elevation + (+$('#agl').value)) * 3.28084) : null;
-  let html = `<div class="gtitle">Luftraum (bis ${CONFIG.airZoneKm} km)</div>` +
+  let html = (S.zones.degraded ? `<p class="err">dipul liefert gerade keine Geometrien – Anzeige nur „am Ort“ bzw. „im Umkreis“, ohne genaue Entfernung.</p>` : '') +
+    `<div class="gtitle">Luftraum (bis ${CONFIG.airZoneKm} km)</div>` +
     (zv.airZones.length ? `<ul class="list">${zv.airZones.map(x => zoneItem(x)).join('')}</ul>
       <p class="dim">Rot: Einsatzort liegt in der Zone · Gelb: weniger als ${fmtKm(CONFIG.nahbereichKm)} entfernt.</p>` : '<p class="muted">Keine Kontrollzone, ED-R oder NFZ im Umkreis.</p>') +
     (ftMsl ? `<p class="dim">Max. Flughöhe hier ≈ ${ftMsl} ft MSL (Gelände ${Math.round(S.wx.elevation)} m + ${$('#agl').value} m AGL)</p>` : '');
@@ -966,6 +987,7 @@ function renderFlugSec(zv) {
       <div class="dist">${distPill(x.d, `${fmtKm(x.cd)} ${arrow(x.cb, dir8(x.cb))}`)}</div></li>`).join('')}</ul>
       <p class="dim">Entfernung und Richtung zur Platzmitte (aus der dipul-Zone berechnet).
       Rot: Einsatzort liegt in der 1,5-km-Zone des Platzes · Gelb: Zone weniger als ${fmtKm(CONFIG.nahbereichKm)} entfernt.</p>`
+    : S.zones.degraded ? `<p class="err">Flugplatz-Entfernungen gerade nicht verfügbar (dipul liefert keine Geometrien). „Flugplatz ≤ 1,5 km“ oben stimmt trotzdem.</p>`
     : `<p class="muted">Kein Flugplatz in ${CONFIG.airfieldSearchKm} km laut dipul.</p>`) + btns;
   setSec('dFlug', list[0] ? `${esc(list[0].name)} · ${fmtKm(list[0].cd)}` : 'keiner in der Nähe', html);
 }
@@ -973,7 +995,8 @@ function renderWetterSec(wv) {
   if (!S.wx) return;
   if (S.wx.error) { setSec('dWetter', failTxt(), failTxt(S.wx.error)); return; }
   const h = wv.h, n = h.time.length, idx = [...Array(n).keys()];
-  const times = h.time.map(t => new Date(t));
+  const off = (S.wx.utc_offset_seconds || 0) * 1000;
+  const times = h.time.map(t => new Date(Date.parse(t + 'Z') - off));
   const head = `<thead><tr><th></th>${idx.map(i => `<th>${i === 0 ? 'jetzt' : '+' + i + ' h'}<small>${h.time[i].slice(11, 16)}</small></th>`).join('')}</tr></thead>`;
   const tr = (label, cells) => `<tr><th>${label}</th>${cells.join('')}</tr>`;
   const td = (cls, main, sub = '') => `<td class="${cls}">${main}${sub ? `<small>${sub}</small>` : ''}</td>`;
@@ -1069,6 +1092,7 @@ $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDef
 $('#agl').onchange = () => renderAll();
 // METAR-Gruppe antippen (Handy, kein Hover) → Klartext einblenden
 document.addEventListener('click', e => { const t = e.target.closest('.mt'); if (t) toast(t.title, 4500); });
+document.addEventListener('keydown', e => { const t = e.target.closest?.('.mt'); if (t && e.key === 'Enter') toast(t.title, 4500); });
 $('#btnGps').onclick = () => {
   if (!navigator.geolocation) return toast('Standort nicht verfügbar');
   toast('Standort wird ermittelt …');
