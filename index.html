@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0e1116">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>SORA-Helfer · ASB Drohnenstaffel</title>
+<title>SORA-Helfer</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/suncalc@1.9.0/suncalc.js"></script>
@@ -181,7 +181,7 @@
 </main>
 
 <footer>
-  Hilfsmittel zur Vorbereitung, keine amtliche Auskunft. Maßgeblich sind dipul/DFS, die Lage vor Ort und die Entscheidung von Pilot bzw. Flugleiter.
+  Privates Projekt, kein offizielles Werkzeug einer Organisation. Hilfsmittel zur Vorbereitung, keine amtliche Auskunft. Maßgeblich sind dipul/DFS, die Lage vor Ort und die Entscheidung von Pilot bzw. Flugleiter.
   Grenzwerte siehe CONFIG im Quelltext.
   <details class="mini"><summary>Quellen</summary>
     <ul>
@@ -749,7 +749,7 @@ async function gfiNear(layers, lat, lon, km) {
   return list;
 }
 async function loadZones(lat, lon) {
-  // Naturschutz und Wohngebiete werden bewusst nicht abgefragt (für die Staffel nicht relevant)
+  // Naturschutz und Wohngebiete werden bewusst nicht abgefragt (für die SORA-Vorbereitung hier nicht relevant)
   const [air, ground, extra] = await Promise.all([
     wfs([...AIRFIELD, ...AIR_ZONES], lat, lon, CONFIG.airfieldSearchKm).catch(() => null),
     wfs(GROUND_WFS, lat, lon, CONFIG.groundKm).catch(() => null),

@@ -1,9 +1,10 @@
 # SORA-Helper
 
-Web-App der ASB-Drohnenstaffel Karlsruhe: sammelt auf der Anfahrt zum Einsatz die Angaben für den SORA-Papierbogen.
+Web-App, die auf der Anfahrt zum Einsatz die Angaben für den SORA-Papierbogen sammelt.
 
 **App öffnen:** https://sb-511.github.io/SORA-Helper/ – läuft im Browser (Handy oder PC), ohne Installation und ohne Anmeldung.
 
+> **Privates Projekt** – kein offizielles Werkzeug einer Organisation oder Drohnenstaffel.
 > Hilfsmittel zur Vorbereitung, keine amtliche Auskunft. Maßgeblich sind dipul/DFS, die Lage vor Ort
 > und die Entscheidung von Pilot bzw. Flugleiter.
 
