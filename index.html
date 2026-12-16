@@ -162,7 +162,7 @@
     <ul>
       <li><span class="lbl">Geozonen:</span> © <a href="https://www.dipul.de/homepage/en/publication-data/" target="_blank" rel="noopener">dipul / DFS</a></li>
       <li><span class="lbl">Grundkarte:</span> TopPlusOpen © <a href="https://www.bkg.bund.de" target="_blank" rel="noopener">BKG</a> (2026), dl-de/by-2-0;
-        Ausweichkarten © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a> und OpenStreetMap-Mitwirkende</li>
+        Ausweichkarte © OpenStreetMap-Mitwirkende</li>
       <li><span class="lbl">Adressen:</span> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a> (Nominatim)</li>
       <li><span class="lbl">Wetter:</span> <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), Modell DWD ICON</li>
       <li><span class="lbl">METAR:</span> metar.vatsim.net (Spiegel realer METARs, nicht amtlich)</li>
@@ -386,13 +386,9 @@ const BKG_ATTR = 'Karte: © <a href="https://www.bkg.bund.de" target="_blank" re
 // a) die letzte funktionierende Zoomstufe vergrößert angezeigt bzw. b) auf die nächste Grundkarte gewechselt.
 const bkg = layer => L.tileLayer(`https://sgx.geodatenzentrum.de/wmts_topplus_open/tile/1.0.0/${layer}/default/WEBMERCATOR/{z}/{y}/{x}.png`,
   { maxZoom: 19, maxNativeZoom: 18, zIndex: 0, attribution: BKG_ATTR });
-const carto = style => L.tileLayer(`https://{s}.basemaps.cartocdn.com/${style}/{z}/{x}/{y}{r}.png`,
-  { subdomains: 'abcd', maxZoom: 19, zIndex: 0, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>' });
 const BASES = [
   { name: 'Karte grau (BKG)', layer: bkg('web_grau') },
-  { name: 'Karte farbig (BKG)', layer: bkg('web') },
-  { name: 'Karte hell (CARTO)', layer: carto('light_all') },
-  { name: 'Karte dunkel (CARTO)', layer: carto('dark_all') }
+  { name: 'Karte farbig (BKG)', layer: bkg('web') }
 ];
 // OSM-Kachelserver verlangen eine echte Webadresse → nur anbieten, wenn die App gehostet läuft
 if (location.protocol.startsWith('http')) BASES.push({ name: 'OpenStreetMap', layer: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
