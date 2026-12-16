@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1116">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>SORA-Helfer · ASB Drohnenstaffel</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/suncalc@1.9.0/suncalc.js"></script>
+<style>
+  :root {
+    --bg: #0e1116; --card: #161b22; --card2: #1c222b; --line: #2b323d;
+    --text: #eef1f5; --sub: #b9c1cc; --dim: #8a94a1;
+    --green: #2f9e4a; --yellow: #e3b341; --orange: #d4700f; --red: #d73a37; --blue: #4c8df6;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
+  html { scroll-padding-top: 80px; }
+  a { color: var(--blue); }
+  header { position: sticky; top: 0; z-index: 1100; background: var(--bg); border-bottom: 1px solid var(--line);
+    padding: max(10px, env(safe-area-inset-top)) 12px 10px; }
+  .bar { display: flex; gap: 8px; align-items: center; max-width: 760px; margin: 0 auto; }
+  .brand { font-weight: 700; font-size: 15px; white-space: nowrap; }
+  button, select, input { font: inherit; color: var(--text); background: var(--card2); border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 12px; min-height: 44px; }
+  button { cursor: pointer; white-space: nowrap; }
+  button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+  input[type=search] { flex: 1; }
+  #results { max-width: 760px; margin: 6px auto 0; }
+  #results button { display: block; width: 100%; text-align: left; margin-top: 6px; white-space: normal; font-size: 15px; }
+  main { padding: 12px 12px 32px; max-width: 760px; margin: 0 auto; }
+  #map { height: 38vh; min-height: 240px; border-radius: 12px; border: 1px solid var(--line); }
+  .under-map { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 2px 0; color: var(--dim); font-size: 14px; }
+  .under-map select { min-height: 36px; padding: 4px 8px; font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-top: 14px; overflow: hidden; }
+  .card > .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 14px 16px 6px; }
+  .card h2 { font-size: 17px; margin: 0; }
+  .stamp { color: var(--dim); font-size: 13px; }
+  .group { padding: 4px 16px 10px; }
+  .group + .group { border-top: 1px solid var(--line); }
+  .gtitle { color: var(--dim); font-size: 13px; font-weight: 600; letter-spacing: .02em; margin: 8px 0 2px; }
+  .row { display: grid; grid-template-columns: 9em 1fr auto; column-gap: 10px; row-gap: 2px; padding: 6px 0; align-items: center; }
+  .row .k { color: var(--sub); font-size: 15px; }
+  .row .v { font-size: 16px; }
+  .row .d { grid-column: 2 / -1; color: var(--sub); font-size: 14px; }
+  .more { min-height: 34px; min-width: 34px; padding: 2px 8px; font-size: 18px; line-height: 1; color: var(--sub); border-radius: 8px; }
+  .arr { display: inline-block; width: 13px; height: 13px; vertical-align: -1px; }
+  .chip { display: inline-block; padding: 1px 10px; border-radius: 999px; font-weight: 700; font-size: 14px; color: #fff; white-space: nowrap; }
+  .g { background: var(--green); } .y { background: var(--yellow); color: #1a1400; } .o { background: var(--orange); }
+  .r { background: var(--red); } .n { background: #4a525e; }
+  .muted { color: var(--sub); font-size: 14px; }
+  .dim { color: var(--dim); font-size: 13px; }
+  .err { color: #ff9b97; font-size: 14px; }
+  .load { color: var(--dim); font-size: 14px; }
+  .mono { font-family: var(--mono); font-size: 14px; }
+  .afl { margin: 2px 0 0; padding: 0; list-style: none; font-size: 14px; color: var(--sub); }
+  .afl li { display: flex; justify-content: space-between; gap: 10px; }
+  .afl li span:last-child { white-space: nowrap; color: var(--text); }
+  a.aflink { color: inherit; text-decoration: underline; text-decoration-color: var(--dim); text-underline-offset: 3px; }
+  a.aflink:hover, a.aflink:focus-visible { color: var(--blue); text-decoration-color: var(--blue); }
+  a.aflink::after { content: " ↗"; font-size: 12px; color: var(--dim); }
+  pre { font-family: var(--mono); white-space: pre-wrap; word-break: break-word; background: #0b0e12; border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 10px; margin: 3px 0 8px; font-size: 14px; color: var(--text); }
+  .mhead { color: var(--sub); font-size: 14px; display: flex; justify-content: space-between; gap: 8px; }
+  .mhead b { color: var(--text); }
+  details.sec { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-top: 10px; }
+  details.sec > summary { list-style: none; cursor: pointer; padding: 13px 16px; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+  details.sec > summary::-webkit-details-marker { display: none; }
+  details.sec > summary .t { font-weight: 600; }
+  details.sec > summary .s { color: var(--sub); font-size: 14px; text-align: right; }
+  details.sec > summary::after { content: "▸"; color: var(--dim); margin-left: 4px; }
+  details.sec[open] > summary::after { content: "▾"; }
+  details.sec > .body { padding: 0 16px 14px; }
+  details.sec.flash { outline: 2px solid var(--blue); }
+  details.mini { margin-top: 4px; }
+  details.mini > summary { cursor: pointer; color: var(--sub); font-size: 14px; padding: 6px 0; }
+  .list { list-style: none; margin: 0; padding: 0; }
+  .list li { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .list li:last-child { border-bottom: 0; }
+  .list .nm { font-size: 15px; }
+  .list .meta { color: var(--sub); font-size: 13px; }
+  .list .dist { text-align: right; white-space: nowrap; font-size: 15px; }
+  .list .dist.here { color: #ffb366; font-weight: 700; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .btns a, .btns button { display: inline-flex; align-items: center; min-height: 40px; padding: 8px 12px; border-radius: 10px;
+    background: var(--card2); border: 1px solid var(--line); color: var(--text); text-decoration: none; font-size: 14px; }
+  .scroll { overflow-x: auto; }
+  table.wx { width: 100%; border-collapse: separate; border-spacing: 3px; font-size: 14px; }
+  table.wx th { color: var(--dim); font-weight: 500; text-align: left; padding: 2px 4px; font-size: 13px; line-height: 1.2; }
+  table.wx td.x { white-space: normal; font-size: 12px; }
+  @media (max-width: 520px) { table.wx { border-spacing: 2px; } table.wx td { padding: 5px 2px; } table.wx th { padding: 2px; } }
+  table.wx thead th { text-align: center; font-size: 13px; }
+  table.wx thead th small { display: block; color: var(--dim); font-weight: 400; }
+  table.wx td { text-align: center; padding: 5px 4px; border-radius: 6px; white-space: nowrap; font-weight: 600; }
+  table.wx td.g { background: rgba(47,158,74,.30); color: #c8f2d2; }
+  table.wx td.y { background: rgba(227,179,65,.30); color: #ffe9a8; }
+  table.wx td.o { background: rgba(212,112,15,.38); color: #ffd3a6; }
+  table.wx td.r { background: rgba(215,58,55,.40); color: #ffc9c7; }
+  table.wx td.x { background: var(--card2); color: var(--sub); font-weight: 400; }
+  table.wx td small { display: block; font-weight: 400; font-size: 12px; opacity: .85; }
+  .legend { margin-top: 6px; }
+  .legend ul, footer ul { margin: 2px 0 6px; padding: 0; list-style: none; }
+  .legend li { color: var(--sub); font-size: 14px; padding: 2px 0; display: flex; gap: 8px; align-items: baseline; }
+  .legend b { color: var(--text); }
+  .sw { flex: none; width: 12px; height: 12px; border-radius: 3px; display: inline-block; transform: translateY(1px); }
+  footer li { padding: 3px 0; }
+  footer .lbl { color: var(--sub); }
+  table.grid { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.grid th, table.grid td { text-align: left; padding: 6px 6px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.grid th { color: var(--dim); font-weight: 500; }
+  footer { color: var(--dim); font-size: 13px; padding: 4px 14px 40px; max-width: 760px; margin: 0 auto; }
+  footer a { color: var(--sub); }
+  .leaflet-container { background: #1a1f26; font: inherit; }
+  #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #2d3440; color: #fff;
+    padding: 10px 16px; border-radius: 10px; opacity: 0; transition: opacity .2s; z-index: 2000; pointer-events: none; }
+  @media (max-width: 520px) { .row { grid-template-columns: 8em 1fr auto; column-gap: 8px; } .row .d { grid-column: 1 / -1; } .brand { display: none; } }
+  @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <span class="brand">SORA-Helfer</span>
+    <input type="search" id="q" placeholder="Adresse oder lat, lon" enterkeyhint="search" autocomplete="off" aria-label="Einsatzort suchen">
+    <button class="primary" id="btnSearch">Suchen</button>
+    <button id="btnGps" title="Eigener Standort" aria-label="Eigener Standort">📍</button>
+  </div>
+  <div id="results"></div>
+</header>
+
+<main>
+  <div id="map"></div>
+  <div class="under-map">
+    <span>Karte antippen oder Marker ziehen</span>
+    <label>Flughöhe <select id="agl"><option value="50">bis 50 m</option><option value="120" selected>bis 120 m</option><option value="300">bis 300 m</option></select></label>
+  </div>
+  <div id="mapNote" class="dim" style="margin:4px 2px 0" hidden></div>
+
+  <!-- SORA-Übersicht: Reihenfolge wie Papierbogen -->
+  <section class="card" id="overview">
+    <div class="head"><h2>SORA-Übersicht</h2><span class="stamp" id="stamp"></span></div>
+    <div id="ov"><div class="group"><p class="muted">Einsatzort suchen oder auf der Karte wählen.</p></div></div>
+  </section>
+
+  <details class="sec" id="dZonen"><summary><span class="t">Luftraum &amp; Geozonen</span><span class="s"></span></summary><div class="body"></div></details>
+  <details class="sec" id="dFlug"><summary><span class="t">Flugplätze &amp; Flugverkehr</span><span class="s"></span></summary><div class="body"></div></details>
+  <details class="sec" id="dWetter"><summary><span class="t">Wetter &amp; KP – nächste 4 Stunden</span><span class="s"></span></summary><div class="body"></div></details>
+  <details class="sec" id="dMetar"><summary><span class="t">METAR</span><span class="s"></span></summary><div class="body"></div></details>
+  <details class="sec" id="dOrt"><summary><span class="t">Koordinaten &amp; Höhe</span><span class="s"></span></summary><div class="body"></div></details>
+</main>
+
+<footer>
+  Hilfsmittel zur Vorbereitung, keine amtliche Auskunft. Maßgeblich sind dipul/DFS, die Lage vor Ort und die Entscheidung von Pilot bzw. Flugleiter.
+  Grenzwerte siehe CONFIG im Quelltext.
+  <details class="mini"><summary>Quellen</summary>
+    <ul>
+      <li><span class="lbl">Geozonen:</span> © <a href="https://www.dipul.de/homepage/en/publication-data/" target="_blank" rel="noopener">dipul / DFS</a></li>
+      <li><span class="lbl">Grundkarte:</span> TopPlusOpen © <a href="https://www.bkg.bund.de" target="_blank" rel="noopener">BKG</a> (2026), dl-de/by-2-0;
+        Ausweichkarten © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a> und OpenStreetMap-Mitwirkende</li>
+      <li><span class="lbl">Adressen:</span> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a> (Nominatim)</li>
+      <li><span class="lbl">Wetter:</span> <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), Modell DWD ICON</li>
+      <li><span class="lbl">METAR:</span> metar.vatsim.net (Spiegel realer METARs, nicht amtlich)</li>
+      <li><span class="lbl">KP-Index:</span> <a href="https://www.swpc.noaa.gov/products/planetary-k-index" target="_blank" rel="noopener">NOAA SWPC</a></li>
+      <li><span class="lbl">Live-Verkehr:</span> <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a></li>
+      <li><span class="lbl">Drohnen-Grenzwerte:</span> DJI <a href="https://enterprise.dji.com/matrice-350-rtk/specs" target="_blank" rel="noopener">M350 RTK</a>,
+        <a href="https://enterprise.dji.com/matrice-400/specs" target="_blank" rel="noopener">M400</a></li>
+    </ul>
+  </details>
+</footer>
+<div id="toast" role="status"></div>
+
+<script>
+{
+// ============================================================================
+// CONFIG
+// ============================================================================
+const CONFIG = {
+  start: { lat: 49.0094, lon: 8.4044, zoom: 12 },
+  nahbereichKm: 1,          // Luftraum-Zone innerhalb → "Nahbereich"
+  airZoneKm: 5,             // Kontrollzonen/ED-R/NFZ bis zu dieser Entfernung anzeigen
+  airfieldSearchKm: 25,     // Flugplätze in diesem Umkreis suchen
+  airfieldShow: 3,
+  groundNearKm: 0.5,        // Boden-Geozonen bis hier direkt anzeigen …
+  groundKm: 1,              // … bis hier eingeklappt
+  metarShow: 3,
+  // Drohnen-Grenzwerte nach Herstellerangabe DJI M350 RTK / M400 (gleich für beide):
+  //   max. Windgeschwindigkeit 12 m/s · Betriebstemperatur −20 bis 50 °C · IP55
+  //   M400-FAQ: nicht bei Regen stärker als 100 mm / 24 h fliegen (≈ 4,2 mm/h)
+  // DJI gibt die Windgrenze ohne Abhängigkeit von der Zuladung an. Gelb-Schwellen = eigene Reserve (Platzhalter).
+  wind: { gelbAb: 8, rotAb: 12 },                  // m/s, Mittelwind und Böen
+  precip: { gelbAb: 0.1, rotAb: 4.2 },             // mm/h
+  temp: { min: -20, max: 50, kaltUnter: 5 },       // °C; unter kaltUnter: orange (Akkus vorwärmen)
+  sicht: { erschwertUnter: 3000, unmoeglichUnter: 800 }, // m – PLATZHALTER
+  kp: { gelbAb: 4, rotAb: 5 },                     // PLATZHALTER
+  dipulMapLayers: 'guhefvDdbalHmwrcnztsGABxjiypEoCqk',
+  dipulAirfieldLayers: 'dbaHcGE'
+};
+
+// METAR-Stationen (DE + Grenzregion), Koordinaten aus OurAirports, Stand 11/2026
+const METAR_STATIONS = [["EBLG",50.639,5.444],["EDAC",50.982,12.506],["EDAH",53.879,14.152],["EDBN",53.602,13.306],["EDBR",51.363,14.95],
+["EDDB",52.362,13.502],["EDDC",51.134,13.768],["EDDE",50.978,10.961],["EDDF",50.027,8.558],["EDDG",52.134,7.688],["EDDH",53.63,9.988],
+["EDDK",50.866,7.143],["EDDL",51.29,6.767],["EDDM",48.354,11.786],["EDDN",49.499,11.078],["EDDP",51.421,12.233],["EDDR",49.215,7.11],
+["EDDS",48.69,9.222],["EDDV",52.461,9.685],["EDDW",53.047,8.789],["EDFE",49.96,8.643],["EDFH",49.946,7.262],["EDFM",49.473,8.514],
+["EDFZ",49.967,8.147],["EDGE",50.992,10.48],["EDGS",50.708,8.083],["EDHI",53.535,9.836],["EDHK",54.38,10.145],["EDHL",53.805,10.719],
+["EDJA",47.988,10.238],["EDLI",51.965,8.544],["EDLN",51.23,6.504],["EDLP",51.613,8.617],["EDLV",51.601,6.141],["EDLW",51.518,7.612],
+["EDMA",48.425,10.932],["EDML",48.512,12.035],["EDMO",48.081,11.283],["EDNY",47.671,9.511],["EDQA",49.92,10.914],["EDQD",49.985,11.64],
+["EDQM",50.289,11.853],["EDSB",48.779,8.081],["EDTF",48.022,7.833],["EDTL",48.369,7.828],["EDUZ",52.001,12.149],["EDVE",52.319,10.556],
+["EDVK",51.418,9.392],["EDXW",54.913,8.34],["EHBD",51.255,5.601],["EHBK",50.911,5.769],["EHDL",52.061,5.873],["EHEH",51.45,5.375],
+["EHGG",53.119,6.578],["EHLE",52.453,5.515],["EHLW",53.229,5.761],["EHTW",52.276,6.889],["EHVK",51.657,5.708],["EKMB",54.699,11.438],
+["EKRN",55.063,14.76],["EKSB",54.964,9.792],["EKSP",55.221,9.267],["ELLX",49.627,6.212],["EPSC",53.585,14.902],["ETAD",49.977,6.698],
+["ETAR",49.437,7.6],["ETHB",52.279,9.082],["ETHC",52.591,10.022],["ETHF",51.115,9.286],["ETHL",48.22,9.91],["ETHN",49.392,9.957],
+["ETHS",52.919,10.186],["ETIC",49.699,11.94],["ETIH",49.217,11.836],["ETMN",53.768,8.659],["ETND",52.586,8.342],["ETNG",50.961,6.042],
+["ETNH",54.312,9.538],["ETNL",53.918,12.278],["ETNN",50.831,6.658],["ETNS",54.459,9.516],["ETNT",53.548,7.667],["ETNW",52.457,9.427],
+["ETOU",50.05,8.325],["ETSB",50.174,7.063],["ETSH",51.768,13.168],["ETSI",48.716,11.534],["ETSL",48.186,10.861],["ETSN",48.711,11.211],
+["LFGA",48.11,7.359],["LFGJ",47.039,5.428],["LFGW",49.122,5.469],["LFJL",48.982,6.251],["LFSB",47.601,7.521],["LFSG",48.325,6.07],
+["LFSN",48.692,6.23],["LFST",48.538,7.628],["LKCS",48.948,14.428],["LKKB",50.121,14.544],["LKKV",50.203,12.915],["LKLN",49.675,13.275],
+["LKPR",50.101,14.26],["LKVO",50.217,14.396],["LOWI",47.26,11.344],["LOWL",48.235,14.188],["LOWS",47.793,13.004],["LOXZ",47.203,14.744],
+["LSGC",47.084,6.793],["LSMA",46.944,8.284],["LSMD",47.399,8.648],["LSME",47.092,8.305],["LSMP",46.843,6.915],["LSZB",46.913,7.499],
+["LSZG",47.182,7.417],["LSZH",47.458,8.548],["LSZR",47.485,9.561]];
+
+// --- dipul-Ebenen ---
+const DIPUL = 'https://uas-betrieb.de/geoservices/dipul';
+const AIRFIELD = ['flughaefen', 'flugplaetze'];
+const AIR_ZONES = ['kontrollzonen', 'flugbeschraenkungsgebiete', 'temporaere_betriebseinschraenkungen'];
+const AIR_WMS_ONLY = ['haengegleiter', 'modellflugplaetze'];               // nicht im WFS → nur Punktabfrage
+const GROUND_GROUPS = [                                                      // Boden, nach Wichtigkeit
+  { t: 'Verkehrswege & Leitungen', l: ['bahnanlagen', 'bundesautobahnen', 'bundesstrassen', 'stromleitungen', 'binnenwasserstrassen', 'seewasserstrassen', 'schifffahrtsanlagen'] },
+  { t: 'Sensible Objekte', l: ['krankenhaeuser', 'kraftwerke', 'umspannwerke', 'industrieanlagen', 'windkraftanlagen', 'labore', 'justizvollzugsanstalten',
+      'militaerische_anlagen', 'polizei', 'sicherheitsbehoerden', 'behoerden', 'diplomatische_vertretungen', 'internationale_organisationen', 'freibaeder'] },
+  { t: 'Naturschutz', l: ['naturschutzgebiete', 'nationalparks', 'ffh-gebiete', 'vogelschutzgebiete'] }
+];
+const GROUND_ALL = GROUND_GROUPS.flatMap(g => g.l);
+// Schutzgebiete haben riesige Geometrien (mehrere 100 KB) → nur per Punktabfrage ("am Ort" / "≤ 1 km"), spart mobile Daten
+const NATUR = GROUND_GROUPS[2].l;
+const GROUND_WFS = GROUND_ALL.filter(l => !NATUR.includes(l));
+const TITLE = {
+  bahnanlagen: 'Bahnanlage', behoerden: 'Behörde', binnenwasserstrassen: 'Binnenwasserstraße', bundesautobahnen: 'Autobahn',
+  bundesstrassen: 'Bundesstraße', diplomatische_vertretungen: 'Diplomatische Vertretung', 'ffh-gebiete': 'FFH-Gebiet',
+  flugbeschraenkungsgebiete: 'Flugbeschränkungsgebiet (ED-R)', flughaefen: 'Flughafen', flugplaetze: 'Flugplatz / Hubschrauber-Landeplatz',
+  freibaeder: 'Freibad / Badestrand', haengegleiter: 'Hängegleiter-Gelände', industrieanlagen: 'Industrieanlage',
+  internationale_organisationen: 'Internationale Organisation', justizvollzugsanstalten: 'JVA / Maßregelvollzug', kontrollzonen: 'Kontrollzone (CTR)',
+  kraftwerke: 'Kraftwerk', krankenhaeuser: 'Krankenhaus', labore: 'BSL-4-Labor', militaerische_anlagen: 'Militärische Anlage',
+  modellflugplaetze: 'Modellflugplatz', nationalparks: 'Nationalpark', naturschutzgebiete: 'Naturschutzgebiet', polizei: 'Polizei',
+  schifffahrtsanlagen: 'Schifffahrtsanlage', seewasserstrassen: 'Seewasserstraße', sicherheitsbehoerden: 'Sicherheitsbehörde',
+  stromleitungen: 'Stromleitung', temporaere_betriebseinschraenkungen: 'Temporäre Betriebseinschränkung (NFZ)', umspannwerke: 'Umspannwerk',
+  vogelschutzgebiete: 'Vogelschutzgebiet', windkraftanlagen: 'Windkraftanlage'
+};
+
+// ============================================================================
+// Hilfsfunktionen
+// ============================================================================
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const fmtTime = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const fmtDate = d => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+const fmtUTC = d => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
+const fmtKm = km => km < 1 ? `${Math.max(10, Math.round(km * 100) * 10)} m` : `${km < 10 ? km.toFixed(1).replace('.0', '').replace('.', ',') : Math.round(km)} km`;
+const num = (v, d = 0) => v == null || isNaN(v) ? '–' : Number(v).toFixed(d).replace('.', ',');
+const chip = (txt, cls) => `<span class="chip ${cls}">${esc(txt)}</span>`;
+const DIRS = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
+const dir8 = deg => DIRS[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+// Pfeil in Richtung "deg" (0 = Norden, im Uhrzeigersinn)
+const arrow = (deg, title = '') => `<svg class="arr" viewBox="0 0 16 16" style="transform:rotate(${Math.round(deg)}deg)" role="img" aria-label="${esc(title)}"><title>${esc(title)}</title>` +
+  `<path d="M8 1 L13.5 9 H9.6 V15 H6.4 V9 H2.5 Z" fill="currentColor"/></svg>`;
+const toward = (d, b) => d === 0 ? 'am Ort' : `${fmtKm(d)} ${arrow(b, dir8(b))}`;
+// Wind: Pfeil zeigt, wohin der Wind weht; Text sagt, woher er kommt
+const windArrow = from => from == null ? '' : arrow(from + 180, 'aus ' + dir16(from));
+const shortName = n => { const p = String(n || '').split(';').map(s => s.trim()).filter(Boolean); return p.length ? p[0] + (p.length > 1 ? ` (+${p.length - 1})` : '') : '(ohne Name)'; };
+
+function distKm(a, b, c, d) {
+  const R = 6371, r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+function bearingDeg(a, b, c, d) {
+  const r = Math.PI / 180, y = Math.sin((d - b) * r) * Math.cos(c * r);
+  const x = Math.cos(a * r) * Math.sin(c * r) - Math.sin(a * r) * Math.cos(c * r) * Math.cos((d - b) * r);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+// Kürzeste Entfernung Punkt → GeoJSON-Geometrie (lokale Ebene, für wenige km genau genug)
+function geomDistance(geom, lat0, lon0) {
+  const kx = 111.32 * Math.cos(lat0 * Math.PI / 180), ky = 110.574;
+  const xy = c => [(c[0] - lon0) * kx, (c[1] - lat0) * ky];
+  let best = { d: Infinity, x: 0, y: 0 }, inside = false;
+  const seg = (a, b) => {
+    const [ax, ay] = xy(a), [bx, by] = xy(b), dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+    let t = L ? -(ax * dx + ay * dy) / L : 0; t = Math.max(0, Math.min(1, t));
+    const px = ax + t * dx, py = ay + t * dy, d = Math.hypot(px, py);
+    if (d < best.d) best = { d, x: px, y: py };
+  };
+  const pt = c => { const [x, y] = xy(c), d = Math.hypot(x, y); if (d < best.d) best = { d, x, y }; };
+  const line = cs => { if (cs.length === 1) pt(cs[0]); for (let i = 1; i < cs.length; i++) seg(cs[i - 1], cs[i]); };
+  const ringInside = cs => { let c = false; for (let i = 0, j = cs.length - 1; i < cs.length; j = i++) {
+      const [xi, yi] = xy(cs[i]), [xj, yj] = xy(cs[j]);
+      if ((yi > 0) !== (yj > 0) && 0 < (xj - xi) * (0 - yi) / (yj - yi) + xi) c = !c; } return c; };
+  const poly = rings => { let ins = false; rings.forEach(r => { line(r); if (ringInside(r)) ins = !ins; }); if (ins) inside = true; };
+  const walk = g => {
+    if (!g) return;
+    switch (g.type) {
+      case 'Point': pt(g.coordinates); break;
+      case 'MultiPoint': g.coordinates.forEach(pt); break;
+      case 'LineString': line(g.coordinates); break;
+      case 'MultiLineString': g.coordinates.forEach(line); break;
+      case 'Polygon': poly(g.coordinates); break;
+      case 'MultiPolygon': g.coordinates.forEach(poly); break;
+      case 'GeometryCollection': g.geometries.forEach(walk); break;
+    }
+  };
+  walk(geom);
+  if (inside) return { d: 0, b: 0 };
+  return { d: best.d, b: (Math.atan2(best.x, best.y) * 180 / Math.PI + 360) % 360 };
+}
+function geomCentroid(geom) {
+  let sx = 0, sy = 0, n = 0;
+  const ring = g => g.type === 'Polygon' ? g.coordinates[0] : g.type === 'MultiPolygon' ? g.coordinates[0][0]
+    : g.type === 'Point' ? [g.coordinates] : g.type === 'LineString' ? g.coordinates : [];
+  ring(geom).forEach(c => { sx += c[0]; sy += c[1]; n++; });
+  return n ? { lon: sx / n, lat: sy / n } : null;
+}
+async function fetchT(url, ms = 15000, opts = {}) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, { ...opts, signal: ctl.signal });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r;
+  } catch (e) { throw new Error(e.name === 'AbortError' ? 'Zeitüberschreitung' : e.message); }
+  finally { clearTimeout(t); }
+}
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.style.opacity = 1; setTimeout(() => t.style.opacity = 0, 1800); }
+async function copyText(txt) {
+  try { await navigator.clipboard.writeText(txt); }
+  catch { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast('Kopiert');
+}
+function setSec(id, summary, html) {
+  $(`#${id} > summary .s`).innerHTML = summary;
+  $(`#${id} > .body`).innerHTML = html;
+  $(`#${id} > .body`).querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copyText(b.dataset.copy));
+}
+function openSec(id) {
+  const d = $(`#${id}`); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  d.classList.add('flash'); setTimeout(() => d.classList.remove('flash'), 1200);
+}
+const LOADING = '<span class="load">lädt …</span>';
+const failTxt = e => `<span class="err">nicht verfügbar${e ? ` (${esc(e?.message || e)})` : ''}</span>`;
+
+// UTMREF / MGRS (WGS84), 1 m
+function toMGRS(lat, lon) {
+  const a = 6378137, f = 1 / 298.257223563, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2), rad = Math.PI / 180;
+  let zone = Math.floor((lon + 180) / 6) + 1;
+  if (lat >= 56 && lat < 64 && lon >= 3 && lon < 12) zone = 32;
+  const lon0 = (zone - 1) * 6 - 180 + 3, phi = lat * rad, lam = (lon - lon0) * rad;
+  const s = Math.sin(phi), c = Math.cos(phi), t = Math.tan(phi);
+  const N = a / Math.sqrt(1 - e2 * s * s), T = t * t, C = ep2 * c * c, A = c * lam;
+  const M = a * ((1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 ** 3 / 256) * phi - (3 * e2 / 8 + 3 * e2 * e2 / 32 + 45 * e2 ** 3 / 1024) * Math.sin(2 * phi)
+    + (15 * e2 * e2 / 256 + 45 * e2 ** 3 / 1024) * Math.sin(4 * phi) - (35 * e2 ** 3 / 3072) * Math.sin(6 * phi));
+  const E = k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * A ** 5 / 120) + 500000;
+  let Nn = k0 * (M + N * t * (A * A / 2 + (5 - T + 9 * C + 4 * C * C) * A ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * A ** 6 / 720));
+  if (lat < 0) Nn += 10000000;
+  const band = 'CDEFGHJKLMNPQRSTUVWXX'[Math.floor((lat + 80) / 8)];
+  const col = ['ABCDEFGH', 'JKLMNPQR', 'STUVWXYZ'][(zone - 1) % 3][Math.floor(E / 100000) - 1];
+  const row = 'ABCDEFGHJKLMNPQRSTUV'[(Math.floor(Nn / 100000) + (zone % 2 === 0 ? 5 : 0)) % 20];
+  return `${zone}${band} ${col}${row} ${String(Math.floor(E % 100000)).padStart(5, '0')} ${String(Math.floor(Nn % 100000)).padStart(5, '0')}`;
+}
+
+// ============================================================================
+// Zustand & Karte
+// ============================================================================
+const S = { lat: null, lon: null, run: 0, t: null, addr: null, zones: null, wx: null, sun: null, metar: null, kp: null };
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem('sora_' + k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem('sora_' + k, JSON.stringify(v)); } catch {} }
+};
+const last = store.get('last');
+const map = L.map('map').setView(last ? [last.lat, last.lon] : [CONFIG.start.lat, CONFIG.start.lon], CONFIG.start.zoom);
+const BKG_ATTR = 'Karte: © <a href="https://www.bkg.bund.de" target="_blank" rel="noopener">BKG</a> (2026) dl-de/by-2-0, ' +
+  '<a href="https://sgx.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_topplusopen.html" target="_blank" rel="noopener">Datenquellen</a>';
+// --- Grundkarten mit automatischem Ausweichen ---
+// Falls ein Kachel-Server auf einem Gerät nicht lädt (oder nur bis zu einer Zoomstufe), wird
+// a) die letzte funktionierende Zoomstufe vergrößert angezeigt bzw. b) auf die nächste Grundkarte gewechselt.
+const bkg = layer => L.tileLayer(`https://sgx.geodatenzentrum.de/wmts_topplus_open/tile/1.0.0/${layer}/default/WEBMERCATOR/{z}/{y}/{x}.png`,
+  { maxZoom: 19, maxNativeZoom: 18, zIndex: 0, attribution: BKG_ATTR });
+const carto = style => L.tileLayer(`https://{s}.basemaps.cartocdn.com/${style}/{z}/{x}/{y}{r}.png`,
+  { subdomains: 'abcd', maxZoom: 19, zIndex: 0, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>' });
+const BASES = [
+  { name: 'Karte grau (BKG)', layer: bkg('web_grau') },
+  { name: 'Karte farbig (BKG)', layer: bkg('web') },
+  { name: 'Karte hell (CARTO)', layer: carto('light_all') },
+  { name: 'Karte dunkel (CARTO)', layer: carto('dark_all') }
+];
+// OSM-Kachelserver verlangen eine echte Webadresse → nur anbieten, wenn die App gehostet läuft
+if (location.protocol.startsWith('http')) BASES.push({ name: 'OpenStreetMap', layer: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  { maxZoom: 19, zIndex: 0, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende' }) });
+const mapNote = msg => { $('#mapNote').textContent = msg; $('#mapNote').hidden = !msg; };
+const failedBases = new Set();
+function switchBase(from, reason) {
+  failedBases.add(from);
+  const next = BASES.find(b => !failedBases.has(b) && b !== from);
+  if (!next || !map.hasLayer(from.layer)) return;
+  map.removeLayer(from.layer); map.addLayer(next.layer);
+  mapNote(`⚠ ${from.name} lädt auf diesem Gerät nicht (${reason}) – gewechselt auf ${next.name}.`);
+}
+BASES.forEach(b => {
+  const st = { ok: 0, err: 0, okZ: {}, errZ: {} };
+  b.layer.on('tileload', e => { st.ok++; st.okZ[e.coords.z] = (st.okZ[e.coords.z] || 0) + 1; });
+  b.layer.on('tileerror', e => {
+    const z = e.coords.z; st.err++; st.errZ[z] = (st.errZ[z] || 0) + 1;
+    const okLower = Object.keys(st.okZ).map(Number).filter(k => k < z);
+    if (st.errZ[z] >= 3 && !st.okZ[z] && okLower.length) {
+      // Nur hohe Zoomstufen fehlen: schrittweise eine Stufe tiefer laden und vergrößern
+      const nz = Math.max(Math.max(...okLower), z - 1);
+      if ((b.layer.options.maxNativeZoom ?? 99) > nz) {
+        b.layer.options.maxNativeZoom = nz;
+        if (map.hasLayer(b.layer)) { map.removeLayer(b.layer); map.addLayer(b.layer); }
+        mapNote(`${b.name}: ab Zoomstufe ${z} keine Kacheln – Stufe ${nz} wird vergrößert angezeigt.`);
+      }
+    } else if (st.err >= 6 && st.ok === 0) switchBase(b, 'keine Kachel geladen');
+  });
+});
+const savedBase = BASES.find(b => b.name === store.get('base')) || BASES[0];
+savedBase.layer.addTo(map);
+map.on('baselayerchange', e => { store.set('base', e.name); mapNote(''); });
+
+const wms = (layers, opacity) => L.tileLayer.wms(`${DIPUL}/wms`, { layers: layers.join(','), format: 'image/png', transparent: true,
+  version: '1.3.0', opacity, zIndex: 10, attribution: 'Geozonen © dipul/DFS' });
+// Alle relevanten Gefahren: Luftraum + Verkehrswege/sensible Objekte (ohne Wohngebiete und Naturschutz)
+const ovGround = wms(GROUND_WFS, 0.5).addTo(map);
+const ovAir = wms([...AIRFIELD, ...AIR_ZONES, ...AIR_WMS_ONLY], 0.6).addTo(map);
+L.control.layers(Object.fromEntries(BASES.map(b => [b.name, b.layer])),
+  { 'dipul Luftraum': ovAir, 'dipul Verkehrswege & Objekte': ovGround }, { collapsed: true }).addTo(map);
+let marker = null, ring = null;
+map.on('click', e => setLocation(e.latlng.lat, e.latlng.lng));
+
+function setLocation(lat, lon, { pan = false } = {}) {
+  S.lat = +lat; S.lon = +lon;
+  store.set('last', { lat: S.lat, lon: S.lon });
+  if (!marker) {
+    marker = L.marker([S.lat, S.lon], { draggable: true }).addTo(map);
+    marker.on('dragend', () => { const p = marker.getLatLng(); setLocation(p.lat, p.lng); });
+  } else marker.setLatLng([S.lat, S.lon]);
+  if (ring) ring.remove();
+  ring = L.circle([S.lat, S.lon], { radius: CONFIG.nahbereichKm * 1000, color: '#4c8df6', weight: 1.5, fill: false, dashArray: '5 5' }).addTo(map);
+  if (pan) map.setView([S.lat, S.lon], Math.max(map.getZoom(), 13));
+  $('#results').innerHTML = '';
+  loadAll();
+}
+
+// ============================================================================
+// Laden
+// ============================================================================
+async function loadAll() {
+  if (S.lat == null) return;
+  const run = ++S.run, ok = () => run === S.run;
+  S.t = new Date();
+  Object.assign(S, { addr: null, zones: null, wx: null, metar: null, kp: null });
+  S.sun = sunInfo(S.lat, S.lon, S.t);
+  ['dZonen', 'dFlug', 'dWetter', 'dMetar'].forEach(id => setSec(id, LOADING, LOADING));
+  renderAll();
+  const { lat, lon } = S, set = (k, v) => { if (ok()) { S[k] = v; renderAll(); } };
+  await Promise.allSettled([
+    loadAddress(lat, lon).then(v => set('addr', v), e => set('addr', { error: e.message })),
+    loadZones(lat, lon).then(v => set('zones', v), e => set('zones', { error: e.message })),
+    loadWeather(lat, lon).then(v => set('wx', v), e => set('wx', { error: e.message })),
+    loadMetar(lat, lon).then(v => set('metar', v), e => set('metar', { error: e.message })),
+    loadKp().then(v => set('kp', v), e => set('kp', { error: e.message }))
+  ]);
+}
+
+// --- Adresse (Nominatim) ---
+async function loadAddress(lat, lon) {
+  const j = await (await fetchT(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=jsonv2&addressdetails=1&zoom=18&accept-language=de`)).json();
+  const a = j.address || {};
+  return {
+    strasse: [a.road || a.pedestrian || a.footway || a.path || a.track || '', a.house_number || ''].join(' ').trim(),
+    plz: a.postcode || '',
+    ort: a.city || a.town || a.village || a.municipality || a.hamlet || '',
+    ortsteil: a.suburb || a.city_district || a.quarter || a.neighbourhood || '',
+    landkreis: a.county || (a.city ? `${a.city} (kreisfreie Stadt)` : '')
+  };
+}
+async function searchAddress(q) {
+  const m = q.match(/^\s*(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)\s*$/);
+  if (m) { setLocation(+m[1].replace(',', '.'), +m[2].replace(',', '.'), { pan: true }); return; }
+  $('#results').innerHTML = '<span class="load">suche …</span>';
+  try {
+    const list = await (await fetchT(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&countrycodes=de&limit=6&accept-language=de`)).json();
+    if (!list.length) { $('#results').innerHTML = '<span class="err">Nichts gefunden.</span>'; return; }
+    if (list.length === 1) { setLocation(list[0].lat, list[0].lon, { pan: true }); return; }
+    $('#results').innerHTML = list.map((r, i) => `<button data-i="${i}">${esc(r.display_name)}</button>`).join('');
+    $('#results').querySelectorAll('button').forEach(b => b.onclick = () => { const r = list[+b.dataset.i]; setLocation(r.lat, r.lon, { pan: true }); });
+  } catch (e) { $('#results').innerHTML = `<span class="err">Suche fehlgeschlagen: ${esc(e.message)}</span>`; }
+}
+
+// --- dipul: WFS (Geometrien → Entfernung) + WMS-Punktabfrage (Ebenen ohne WFS) ---
+function bboxAround(lat, lon, km) {
+  const dl = km / 110.574, dn = km / (111.32 * Math.cos(lat * Math.PI / 180));
+  return [lat - dl, lon - dn, lat + dl, lon + dn];
+}
+async function wfs(layers, lat, lon, km) {
+  const b = bboxAround(lat, lon, km).join(',');
+  const u = `${DIPUL}/wfs?service=WFS&version=1.1.0&request=GetFeature&typeName=${layers.map(l => 'dipul:' + l).join(',')}` +
+    `&bbox=${b},urn:ogc:def:crs:EPSG::4326&outputFormat=application/json`;
+  const j = await (await fetchT(u, 20000)).json();
+  return j.features.map(f => {
+    const layer = f.id.split('.')[0], p = f.properties || {}, g = geomDistance(f.geometry, lat, lon);
+    const z = { layer, name: shortName(p.name || p.generated_name_DE), fullName: p.name, props: p, d: g.d, b: g.b };
+    if (AIRFIELD.includes(layer)) { const c = geomCentroid(f.geometry); if (c) { z.c = c; z.cd = distKm(lat, lon, c.lat, c.lon); z.cb = bearingDeg(lat, lon, c.lat, c.lon); } }
+    return z;
+  });
+}
+function gfiUrl(lat, lon, layers, km, buffer) {
+  const b = bboxAround(lat, lon, km).join(','), L2 = layers.join(',');
+  return `${DIPUL}/wms?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=${L2}&query_layers=${L2}&styles=&crs=EPSG:4326` +
+    `&bbox=${b}&width=101&height=101&i=50&j=50&info_format=text/plain&feature_count=200&buffer=${buffer}`;
+}
+function parseGFI(text) {
+  const out = [], parts = text.split(/Results for FeatureType '([^']+)':/);
+  for (let i = 1; i < parts.length; i += 2) {
+    const layer = parts[i].split(':').pop();
+    parts[i + 1].split(/-{10,}/).forEach(chunk => {
+      const o = {};
+      chunk.split('\n').forEach(l => { const m = l.match(/^([\w.-]+) = (.*)$/); if (m && m[1] !== 'geom') o[m[1]] = m[2].trim(); });
+      if (o.name || o.type_code) out.push({ layer, name: shortName(o.name), fullName: o.name, props: o });
+    });
+  }
+  return out;
+}
+// Ebenen ohne Geometrie-Abfrage: nur "am Ort" (d = 0) oder "≤ km" (d = null) bekannt
+async function gfiNear(layers, lat, lon, km) {
+  const get = (half, buf) => fetchT(gfiUrl(lat, lon, layers, half, buf), 20000).then(r => r.text()).then(parseGFI).catch(() => []);
+  const [pt, near] = await Promise.all([get(0.01, 0), get(km, 50)]);
+  const same = (a, b) => a.layer === b.layer && a.fullName === b.fullName;
+  const list = near.map(z => ({ ...z, d: pt.some(p => same(p, z)) ? 0 : null, approxKm: km }));
+  pt.forEach(p => { if (!list.some(z => same(z, p))) list.push({ ...p, d: 0, approxKm: km }); });
+  return list;
+}
+async function loadZones(lat, lon) {
+  // Naturschutz und Wohngebiete werden bewusst nicht abgefragt (für die Staffel nicht relevant)
+  const [air, ground, extra] = await Promise.all([
+    wfs([...AIRFIELD, ...AIR_ZONES], lat, lon, CONFIG.airfieldSearchKm),
+    wfs(GROUND_WFS, lat, lon, CONFIG.groundKm),
+    gfiNear(AIR_WMS_ONLY, lat, lon, 0.5)
+  ]);
+  return { air, ground, extra };
+}
+function limits(p) {
+  const unit = k => k.endsWith('_m_agl') ? 'm AGL' : k.endsWith('_ft_msl') ? 'ft MSL' : k.endsWith('_ft_agl') ? 'ft AGL' : k.endsWith('_m_msl') ? 'm MSL' : k.endsWith('_fl') ? 'FL' : '';
+  const side = s => Object.keys(p).filter(k => k.startsWith(s + '_limit') && p[k] !== null && p[k] !== '')
+    .map(k => `${String(p[k]).replace(/\.0$/, '').replace('.', ',')} ${unit(k)}`).join(' / ');
+  const lo = side('lower'), hi = side('upper');
+  if (hi) return `${lo || '?'} – ${hi}`;
+  return lo && !/^0 /.test(lo) ? `ab ${lo}` : '';
+}
+function zoneView() {
+  const z = S.zones; if (!z || z.error) return null;
+  const nah = CONFIG.nahbereichKm;
+  const airZones = [...z.air.filter(x => AIR_ZONES.includes(x.layer) && x.d <= CONFIG.airZoneKm),
+    ...z.air.filter(x => AIRFIELD.includes(x.layer) && x.d <= nah),
+    ...z.extra].sort((a, b) => (a.d ?? 0.5) - (b.d ?? 0.5));
+  const airfields = z.air.filter(x => AIRFIELD.includes(x.layer) && x.cd != null).sort((a, b) => a.cd - b.cd);
+  // Boden: eine Liste, nur nach Entfernung sortiert
+  const groundAll = z.ground.filter(x => x.d <= CONFIG.groundKm).sort((a, b) => a.d - b.d);
+  const ground = { near: groundAll.filter(x => x.d <= CONFIG.groundNearKm), far: groundAll.filter(x => x.d > CONFIG.groundNearKm) };
+  const hereAir = airZones.filter(x => x.d === 0);
+  const verdict = hereAir.length ? { txt: 'Ja – im Gebiet', cls: 'o' }
+    : airZones.some(x => x.d == null || x.d <= nah) ? { txt: 'Nahbereich', cls: 'y' } : { txt: 'Nein', cls: 'g' };
+  const afHere = z.air.filter(x => AIRFIELD.includes(x.layer) && x.d === 0);
+  const afVerdict = afHere.length ? { txt: 'Ja', cls: 'o' } : { txt: 'Nein', cls: 'g' };
+  return { airZones, hereAir, airfields, ground, verdict, afHere, afVerdict };
+}
+const dOf = x => x.d == null ? `≤ ${fmtKm(x.approxKm ?? 0.5)}` : toward(x.d, x.b);
+
+// --- METAR (metar.vatsim.net) ---
+const metarCache = {};
+async function loadMetar(lat, lon) {
+  const ids = METAR_STATIONS.map(([icao, la, lo]) => ({ icao, d: distKm(lat, lon, la, lo), b: bearingDeg(lat, lon, la, lo) }))
+    .sort((a, b) => a.d - b.d).slice(0, 12);
+  // Ein Abruf pro Einsatzort, 5 min zwischengespeichert (metar.vatsim.net sperrt bei zu vielen Anfragen kurzzeitig)
+  const key = ids.map(x => x.icao).join(',');
+  let txt;
+  if (metarCache.key === key && Date.now() - metarCache.t < 5 * 60e3) txt = metarCache.txt;
+  else { txt = await (await fetchT(`https://metar.vatsim.net/${key}`)).text(); Object.assign(metarCache, { key, txt, t: Date.now() }); }
+  const m = {};
+  txt.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => { const id = l.slice(0, 4); if (/^[A-Z]{4}$/.test(id)) m[id] = l; });
+  const res = ids.filter(x => m[x.icao]).slice(0, CONFIG.metarShow).map(x => ({ ...x, raw: 'METAR ' + m[x.icao], ...metarInfo(m[x.icao]) }));
+  if (!res.length) throw new Error('keine Station gefunden');
+  return res;
+}
+function metarInfo(raw) {
+  const m = raw.match(/\b(\d{2})(\d{2})(\d{2})Z\b/); let ageMin = null;
+  if (m) {
+    const now = new Date(), obs = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), +m[1], +m[2], +m[3]));
+    if (obs - now > 2 * 864e5) obs.setUTCMonth(obs.getUTCMonth() - 1);
+    ageMin = Math.round((now - obs) / 60000);
+  }
+  let vis = null;
+  if (/\bCAVOK\b/.test(raw)) vis = 10000;
+  else { const v = raw.match(/\s(\d{4})(?:NDV)?\s/); if (v) vis = +v[1] === 9999 ? 10000 : +v[1]; }
+  return { ageMin, vis };
+}
+
+// --- Wetter (Open-Meteo) ---
+async function loadWeather(lat, lon) {
+  const hr = ['temperature_2m', 'precipitation', 'precipitation_probability', 'weather_code', 'visibility', 'wind_gusts_10m',
+    ...[10, 80, 120, 180].flatMap(h => [`wind_speed_${h}m`, `wind_direction_${h}m`])].join(',');
+  return (await fetchT(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=${hr}&forecast_hours=4&timezone=auto&wind_speed_unit=ms`)).json();
+}
+const WMO = { 0: 'klar', 1: 'überwiegend klar', 2: 'teils bewölkt', 3: 'bedeckt', 45: 'Nebel', 48: 'Nebel mit Reif', 51: 'leichter Niesel', 53: 'Niesel',
+  55: 'starker Niesel', 56: 'gefrierender Niesel', 57: 'gefrierender Niesel', 61: 'leichter Regen', 63: 'Regen', 65: 'starker Regen', 66: 'gefrierender Regen',
+  67: 'gefrierender Regen', 71: 'leichter Schneefall', 73: 'Schneefall', 75: 'starker Schneefall', 77: 'Schneegriesel', 80: 'leichte Schauer',
+  81: 'Schauer', 82: 'starke Schauer', 85: 'Schneeschauer', 86: 'starke Schneeschauer', 95: 'Gewitter', 96: 'Gewitter mit Hagel', 99: 'Gewitter mit Hagel' };
+function dir16(d) { return d == null ? '' : ['N', 'NNO', 'NO', 'ONO', 'O', 'OSO', 'SO', 'SSO', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'][Math.round(d / 22.5) % 16]; }
+// Ampelklassen nach Drohnen-Grenzwerten
+const clsWind = v => v == null ? 'x' : v > CONFIG.wind.rotAb ? 'r' : v >= CONFIG.wind.gelbAb ? 'y' : 'g';
+const clsPrecip = (v, code) => (code >= 95 || v > CONFIG.precip.rotAb) ? 'r' : v >= CONFIG.precip.gelbAb ? 'y' : 'g';
+const clsTemp = v => v == null ? 'x' : (v < CONFIG.temp.min || v > CONFIG.temp.max) ? 'r' : v < CONFIG.temp.kaltUnter ? 'o' : 'g';
+const clsVis = v => v == null ? 'x' : v < CONFIG.sicht.unmoeglichUnter ? 'r' : v < CONFIG.sicht.erschwertUnter ? 'y' : 'g';
+const kpCls = k => k == null ? 'x' : k >= CONFIG.kp.rotAb ? 'r' : k >= CONFIG.kp.gelbAb ? 'y' : 'g';
+const altH = agl => agl >= 300 ? 180 : agl >= 120 ? 120 : agl >= 50 ? 80 : 10;   // relevante Modellhöhe
+function kpAt(t) {
+  if (!S.kp || S.kp.error) return null;
+  const p = S.kp.series.find(x => t >= x.t && t < new Date(x.t.getTime() + 3 * 36e5));
+  return p ? p.kp : null;
+}
+function wxView() {
+  const w = S.wx; if (!w || w.error) return null;
+  const h = w.hourly, agl = +$('#agl').value, hA = altH(agl), i = 0;
+  const windAlt = h[`wind_speed_${hA}m`]?.[i], wind10 = h.wind_speed_10m?.[i], gust = h.wind_gusts_10m?.[i];
+  const wMax = Math.max(wind10 ?? 0, windAlt ?? 0, gust ?? 0);
+  const wc = clsWind(wMax);
+  const wind = { txt: wc === 'r' ? 'Stark' : wc === 'y' ? 'Mäßig' : 'Leicht', cls: wc };
+  const pr = h.precipitation?.[i] ?? 0, code = h.weather_code?.[i];
+  const pc = clsPrecip(pr, code);
+  const precip = { txt: pr <= 0 && !(code >= 51) ? 'Keiner' : pc === 'r' ? 'Stark' : 'Leicht', cls: pr <= 0 && !(code >= 51) ? 'g' : pc === 'g' ? 'y' : pc };
+  const m0 = S.metar && !S.metar.error ? S.metar[0] : null;
+  let vis = null, visSrc = '';
+  if (m0 && m0.d <= 30 && m0.vis != null) { vis = m0.vis; visSrc = `METAR ${m0.icao}`; }
+  else if (h.visibility?.[i] != null) { vis = h.visibility[i]; visSrc = 'Modell'; }
+  let sicht = vis == null ? { txt: 'unbekannt', cls: 'n' } : { txt: { r: 'Unmöglich', y: 'Erschwert', g: 'Möglich' }[clsVis(vis)], cls: clsVis(vis) };
+  if ([45, 48].includes(code) && sicht.cls === 'g') sicht = { txt: 'Erschwert (Nebel)', cls: 'y' };
+  const visTxt = vis == null ? '' : vis >= 10000 ? '≥ 10 km' : fmtKm(vis / 1000);
+  const temp = h.temperature_2m?.[i];
+  return { h, agl, hA, windAlt, wind10, gust, wind, precip, pr, code, sicht, visTxt, visSrc, temp };
+}
+function sunInfo(lat, lon, now) {
+  if (typeof SunCalc === 'undefined') return null;
+  const t = SunCalc.getTimes(now, lat, lon);
+  const cat = now >= t.sunrise && now < t.sunset ? { txt: 'Tag', cls: 'g' }
+    : (now >= t.dawn && now < t.sunrise) || (now >= t.sunset && now < t.dusk) ? { txt: 'Dämmerung', cls: 'y' } : { txt: 'Nacht', cls: 'r' };
+  return { ...t, cat };
+}
+
+// --- KP (NOAA SWPC) ---
+async function loadKp() {
+  const [obs, fc] = await Promise.all([
+    fetchT('https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json').then(r => r.json()),
+    fetchT('https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json').then(r => r.json())
+  ]);
+  const parse = t => new Date(t.replace(' ', 'T') + (t.endsWith('Z') ? '' : 'Z'));
+  const rows = a => Array.isArray(a[0]) ? a.slice(1).map(r => Object.fromEntries(a[0].map((h, i) => [h, r[i]]))) : a;
+  const o = rows(obs), f = rows(fc), lastObs = o[o.length - 1];
+  const series = f.map(x => ({ t: parse(x.time_tag), kp: +x.kp, kind: x.observed }));
+  const now = Date.now();
+  const next = series.filter(x => x.t.getTime() + 3 * 36e5 > now && x.t.getTime() <= now + 12 * 36e5);
+  const max = next.length ? next.reduce((a, b) => b.kp > a.kp ? b : a) : null;
+  // "Jetzt" = laufender 3-h-Block (geschätzt), sonst letzter beobachteter Wert
+  const cur = series.find(x => x.t.getTime() <= now && now < x.t.getTime() + 3 * 36e5);
+  return { kpNow: cur ? cur.kp : +(lastObs.Kp ?? lastObs.kp), series, max };
+}
+
+// ============================================================================
+// Darstellung
+// ============================================================================
+const more = sec => `<button class="more" data-sec="${sec}" title="Mehr Infos" aria-label="Mehr Infos">›</button>`;
+// Zeile: Bezeichnung | Wert | Mehr-Knopf, darunter Detailtext
+const row = (k, v, d = '', sec = '') => `<div class="row"><div class="k">${esc(k)}</div><div class="v">${v}</div><div>${sec ? more(sec) : ''}</div>${d ? `<div class="d">${d}</div>` : ''}</div>`;
+const pending = x => x == null ? LOADING : x.error ? failTxt(x.error) : null;
+const dipulAt = (lat, lon, layers = CONFIG.dipulMapLayers, zoom = 14) =>
+  `https://maptool-dipul.dfs.de/@${lon.toFixed(5)},${lat.toFixed(5)}?language=de&basemap=grayLabels&layers=${layers}&zoom=${zoom}`;
+const dipulLink = (layers, zoom) => dipulAt(S.lat, S.lon, layers, zoom);
+// Flugplatz-Name als Link: öffnet dipul Map-Tool zentriert auf den Platz
+const afLink = x => x.c ? `<a class="aflink" href="${dipulAt(x.c.lat, x.c.lon, CONFIG.dipulMapLayers, 14)}" target="_blank" rel="noopener" title="In dipul anzeigen">${esc(x.name)}</a>` : esc(x.name);
+const afList = list => `<ul class="afl">${list.map(x => `<li><span>${afLink(x)}</span><span>${fmtKm(x.cd)} ${arrow(x.cb, dir8(x.cb))}</span></li>`).join('')}</ul>`;
+
+function renderAll() {
+  if (S.lat == null) return;
+  $('#stamp').textContent = `${fmtDate(S.t)} · ${fmtTime(S.t)} Uhr`;
+  const zv = zoneView(), wv = wxView(), a = S.addr && !S.addr.error ? S.addr : null;
+
+  // ---------- Übersicht (Reihenfolge wie Papierbogen) ----------
+  const gEinsatz = `<div class="group"><div class="gtitle">Einsatz</div>
+    ${row('Datum / Uhrzeit', `${fmtDate(S.t)}, ${fmtTime(S.t)} LT`, '', 'dOrt')}
+    ${a ? row('Straße', esc(a.strasse || '–')) + row('PLZ / Ort', esc([a.plz, a.ort].filter(Boolean).join(' ') || '–'), a.ortsteil ? esc(a.ortsteil) : '')
+        + row('Landkreis', esc(a.landkreis || '–')) : row('Adresse', pending(S.addr))}</div>`;
+
+  let gOrt = `<div class="group"><div class="gtitle">Einsatzort</div>`;
+  if (zv) {
+    const hereNames = zv.hereAir.map(x => esc(x.name)).join(', ');
+    const nearest = zv.airZones.filter(x => x.d !== 0)[0];
+    gOrt += row('Flugverbotszone', chip(zv.verdict.txt, zv.verdict.cls),
+        hereNames || (nearest ? `${esc(nearest.name)} · ${dOf(nearest)}` : 'keine Luftraum-Zone im Umkreis'), 'dZonen')
+      + row('Flugplatz ≤ 1,5 km', chip(zv.afVerdict.txt, zv.afVerdict.cls), afList(zv.airfields.slice(0, CONFIG.airfieldShow)), 'dFlug');
+  } else gOrt += row('Flugverbotszone', pending(S.zones));
+  gOrt += '</div>';
+
+  let gWetter = `<div class="group"><div class="gtitle">Wetter</div>`;
+  if (wv) {
+    gWetter += row('Niederschlag', chip(wv.precip.txt, wv.precip.cls), `${num(wv.pr, 1)} mm/h · ${esc(WMO[wv.code] ?? '')}`, 'dWetter')
+      + row('Wind', chip(wv.wind.txt, wv.wind.cls),
+        `10 m: ${num(wv.wind10)} m/s ${windArrow(wv.h.wind_direction_10m?.[0])} · ${wv.hA} m: ${num(wv.windAlt)} m/s ${windArrow(wv.h[`wind_direction_${wv.hA}m`]?.[0])} · Böen ${num(wv.gust)} m/s`, 'dWetter')
+      + row('Sichtflug', chip(wv.sicht.txt, wv.sicht.cls), wv.visTxt ? `Sicht ${wv.visTxt} (${esc(wv.visSrc)})` : '', 'dWetter');
+    const tc = clsTemp(wv.temp);
+    if (tc !== 'g') gWetter += row('Temperatur', chip(`${num(wv.temp)} °C`, tc), tc === 'o' ? 'Akkus vorwärmen, kürzere Flugzeit einplanen' : 'außerhalb Betriebsbereich −20 bis 50 °C');
+  } else gWetter += row('Wetter', pending(S.wx));
+  if (S.sun) gWetter += row('Tageszeit', chip(S.sun.cat.txt, S.sun.cat.cls), `Sonnenuntergang ${fmtTime(S.sun.sunset)}, Ende Dämmerung ${fmtTime(S.sun.dusk)}`);
+  gWetter += row('KP-Index', S.kp && !S.kp.error ? chip(num(S.kp.kpNow, 1), kpCls(S.kp.kpNow)) : pending(S.kp),
+    S.kp && !S.kp.error && S.kp.max ? `max. ${num(S.kp.max.kp, 1)} in den nächsten 12 h` : '', 'dWetter');
+  gWetter += '</div>';
+
+  let gMetar = `<div class="group"><div class="gtitle">METAR</div>`;
+  if (S.metar && !S.metar.error) {
+    // Übersicht: nur die nächste Station; die drei nächsten stehen im Abschnitt METAR
+    const x = S.metar[0];
+    gMetar += `<div class="mhead"><span><b>${x.icao}</b> · ${fmtKm(x.d)} ${arrow(x.b, dir8(x.b))}${x.ageMin != null ? ` · vor ${x.ageMin} min` : ''}</span>${more('dMetar')}</div>
+      <pre>${esc(x.raw)}</pre>`;
+  } else gMetar += row('METAR', pending(S.metar), '', 'dMetar');
+  gMetar += `<div class="btns"><button id="btnCopyAll">Alles als Text kopieren</button><button id="btnRefresh">Neu laden</button></div></div>`;
+
+  $('#ov').innerHTML = gEinsatz + gOrt + gWetter + gMetar;
+  $('#ov').querySelectorAll('[data-sec]').forEach(b => b.onclick = () => openSec(b.dataset.sec));
+  $('#btnCopyAll').onclick = () => copyText(summaryText());
+  $('#btnRefresh').onclick = () => loadAll();
+
+  renderZonesSec(zv); renderFlugSec(zv); renderWetterSec(wv); renderMetarSec(); renderOrtSec();
+}
+
+function zoneItem(x, withLimits = true) {
+  const lim = withLimits ? limits(x.props || {}) : '';
+  const times = Object.entries(x.props || {}).filter(([k, v]) => /valid|begin|end|from|until|time|date/i.test(k) && v != null && v !== '').map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(' · ');
+  return `<li><div><div class="nm">${esc(x.name)}</div><div class="meta">${esc(TITLE[x.layer] || x.layer)}${lim ? ' · ' + esc(lim) : ''}${times ? '<br>' + times : ''}</div></div>
+    <div class="dist ${x.d === 0 ? 'here' : ''}">${dOf(x)}</div></li>`;
+}
+function renderZonesSec(zv) {
+  if (!S.zones) return;
+  if (S.zones.error) { setSec('dZonen', failTxt(), failTxt(S.zones.error) + `<div class="btns"><a href="${dipulLink()}" target="_blank" rel="noopener">dipul Map-Tool an dieser Stelle</a></div>`); return; }
+  const near = CONFIG.groundNearKm, far = CONFIG.groundKm;
+  const ftMsl = S.wx && !S.wx.error ? Math.round((S.wx.elevation + (+$('#agl').value)) * 3.28084) : null;
+  let html = `<div class="gtitle">Luftraum (bis ${CONFIG.airZoneKm} km)</div>` +
+    (zv.airZones.length ? `<ul class="list">${zv.airZones.map(x => zoneItem(x)).join('')}</ul>` : '<p class="muted">Keine Kontrollzone, ED-R oder NFZ im Umkreis.</p>') +
+    (ftMsl ? `<p class="dim">Max. Flughöhe hier ≈ ${ftMsl} ft MSL (Gelände ${Math.round(S.wx.elevation)} m + ${$('#agl').value} m AGL)</p>` : '');
+  const g = zv.ground, nGround = g.near.length + g.far.length;
+  html += `<div class="gtitle">Am Boden (nach Entfernung)</div>`;
+  if (!nGround) html += `<p class="muted">Keine Boden-Geozonen innerhalb ${fmtKm(far)}.</p>`;
+  else html += (g.near.length ? `<ul class="list">${g.near.map(x => zoneItem(x, false)).join('')}</ul>` : `<p class="dim">nichts innerhalb ${fmtKm(near)}</p>`) +
+    (g.far.length ? `<details class="mini"><summary>+ ${g.far.length} weitere zwischen ${fmtKm(near)} und ${fmtKm(far)}</summary>
+      <ul class="list">${g.far.map(x => zoneItem(x, false)).join('')}</ul></details>` : '');
+  html += `<div class="btns"><a href="${dipulLink()}" target="_blank" rel="noopener">dipul Map-Tool an dieser Stelle</a></div>`;
+  const sum = `${zv.hereAir.length ? chip(zv.hereAir.length + ' am Ort', 'o') + ' ' : ''}${zv.airZones.length} Luftraum · ${nGround} Boden`;
+  setSec('dZonen', sum, html);
+}
+function renderFlugSec(zv) {
+  const adsb = `https://globe.adsb.fi/?lat=${S.lat.toFixed(4)}&lon=${S.lon.toFixed(4)}&zoom=11`;
+  const btns = `<div class="btns"><a href="${adsb}" target="_blank" rel="noopener">✈ Live-Luftverkehr (adsb.fi)</a>
+    <a href="${dipulLink(CONFIG.dipulAirfieldLayers, 12.5)}" target="_blank" rel="noopener">Flugplätze im dipul Map-Tool</a></div>
+    <p class="dim">ADS-B zeigt nur Luftfahrzeuge mit Transponder-Aussendung; Polizei- und Militärhubschrauber oft nicht.</p>`;
+  if (!S.zones || S.zones.error) { setSec('dFlug', S.zones ? failTxt() : LOADING, (S.zones ? failTxt(S.zones.error) : LOADING) + btns); return; }
+  const list = zv.airfields.slice(0, 6);
+  const html = (list.length ? `<ul class="list">${list.map(x => `<li><div><div class="nm">${afLink(x)}</div><div class="meta">${esc(TITLE[x.layer])}${x.d === 0 ? ' · Einsatzort in 1,5-km-Zone' : ''}</div></div>
+      <div class="dist ${x.d === 0 ? 'here' : ''}">${fmtKm(x.cd)} ${arrow(x.cb, dir8(x.cb))}</div></li>`).join('')}</ul>
+      <p class="dim">Entfernung und Richtung zur Platzmitte (aus der dipul-Zone berechnet).</p>`
+    : `<p class="muted">Kein Flugplatz in ${CONFIG.airfieldSearchKm} km laut dipul.</p>`) + btns;
+  setSec('dFlug', list[0] ? `${esc(list[0].name)} · ${fmtKm(list[0].cd)}` : 'keiner in der Nähe', html);
+}
+function renderWetterSec(wv) {
+  if (!S.wx) return;
+  if (S.wx.error) { setSec('dWetter', failTxt(), failTxt(S.wx.error)); return; }
+  const h = wv.h, n = h.time.length, idx = [...Array(n).keys()];
+  const times = h.time.map(t => new Date(t));
+  const head = `<thead><tr><th></th>${idx.map(i => `<th>${i === 0 ? 'jetzt' : '+' + i + ' h'}<small>${h.time[i].slice(11, 16)}</small></th>`).join('')}</tr></thead>`;
+  const tr = (label, cells) => `<tr><th>${label}</th>${cells.join('')}</tr>`;
+  const td = (cls, main, sub = '') => `<td class="${cls}">${main}${sub ? `<small>${sub}</small>` : ''}</td>`;
+  const heights = [10, 80, 120, 180].filter(x => x <= wv.hA || x === 10);
+  const rows = [
+    ...heights.map(hh => tr(`Wind ${hh} m`, idx.map(i => td(clsWind(h[`wind_speed_${hh}m`]?.[i]), `${num(h[`wind_speed_${hh}m`]?.[i])} ${windArrow(h[`wind_direction_${hh}m`]?.[i])}`)))).reverse(),
+    tr('Böen 10 m', idx.map(i => td(clsWind(h.wind_gusts_10m?.[i]), num(h.wind_gusts_10m?.[i])))),
+    tr('Niederschlag', idx.map(i => td(clsPrecip(h.precipitation[i], h.weather_code[i]), `${num(h.precipitation[i], 1)}`, `${num(h.precipitation_probability?.[i])} %`))),
+    tr('Temperatur', idx.map(i => td(clsTemp(h.temperature_2m?.[i]), `${num(h.temperature_2m?.[i])}°`))),
+    ...(h.visibility?.some(v => v != null) ? [tr('Sicht (Modell)', idx.map(i => td(clsVis(h.visibility[i]), h.visibility[i] == null ? '–' : h.visibility[i] >= 10000 ? '≥10 km' : fmtKm(h.visibility[i] / 1000))))] : []),
+    tr('KP-Index', idx.map(i => { const k = kpAt(times[i]); return td(kpCls(k), k == null ? '–' : num(k, 1)); })),
+    tr('Wetter', idx.map(i => td('x', esc(WMO[h.weather_code[i]] ?? ''))))
+  ];
+  const html = `<div class="scroll"><table class="wx">${head}<tbody>${rows.join('')}</tbody></table></div>
+    <div class="legend">
+      <div class="gtitle">Einheiten</div>
+      <ul>
+        <li>Wind und Böen in m/s, Pfeil zeigt, <b>wohin</b> der Wind weht</li>
+        <li>Niederschlag in mm/h, darunter die Wahrscheinlichkeit</li>
+      </ul>
+      <div class="gtitle">Farben (DJI M350 RTK / M400)</div>
+      <ul>
+        <li><span class="sw r"></span>über ${CONFIG.wind.rotAb} m/s Wind oder Böen – Herstellergrenze</li>
+        <li><span class="sw r"></span>über ${num(CONFIG.precip.rotAb, 1)} mm/h Regen – M400: max. 100 mm in 24 h</li>
+        <li><span class="sw r"></span>unter ${CONFIG.temp.min} °C oder über ${CONFIG.temp.max} °C – Betriebsbereich</li>
+        <li><span class="sw y"></span>ab ${CONFIG.wind.gelbAb} m/s Wind – eigene Reserve (Platzhalter)</li>
+        <li><span class="sw o"></span>unter ${CONFIG.temp.kaltUnter} °C – Akkus vorwärmen</li>
+      </ul>
+      <p class="dim">Modellprognose (DWD ICON über Open-Meteo), keine Messung.</p>
+    </div>`;
+  setSec('dWetter', `${num(wv.temp)} °C · Wind ${num(wv.windAlt)} m/s in ${wv.hA} m`, html);
+}
+function renderMetarSec() {
+  if (!S.metar) return;
+  if (S.metar.error) {
+    const near = METAR_STATIONS.map(([icao, la, lo]) => ({ icao, d: distKm(S.lat, S.lon, la, lo) })).sort((a, b) => a.d - b.d).slice(0, 3);
+    setSec('dMetar', failTxt(), failTxt(S.metar.error) + `<div class="btns">${near.map(x => `<a href="https://metar-taf.com/metar/${x.icao}" target="_blank" rel="noopener">${x.icao} · ${fmtKm(x.d)}</a>`).join('')}</div>`);
+    return;
+  }
+  const html = S.metar.map(x => `<div style="margin-top:8px"><div class="mhead"><span><b>${x.icao}</b> · ${fmtKm(x.d)} ${arrow(x.b, dir8(x.b))}
+      ${x.ageMin != null ? ` · <span class="${x.ageMin > 90 ? 'err' : ''}">vor ${x.ageMin} min</span>` : ''}</span></div>
+      <pre>${esc(x.raw)}</pre>
+      <div class="btns" style="margin-top:0"><button data-copy="${esc(x.raw)}">Kopieren</button>
+      <a href="https://metar-taf.com/metar/${x.icao}" target="_blank" rel="noopener">metar-taf.com (inkl. TAF)</a></div></div>`).join('') +
+    `<p class="dim">Quelle: metar.vatsim.net (Spiegel der realen METARs). Zur Kontrolle den Link nutzen.</p>`;
+  setSec('dMetar', S.metar.map(x => x.icao).join(' · '), html);
+}
+function renderOrtSec() {
+  const coord = `${S.lat.toFixed(5)}, ${S.lon.toFixed(5)}`, mg = toMGRS(S.lat, S.lon);
+  const elev = S.wx && !S.wx.error ? S.wx.elevation : null;
+  const html = `<table class="grid">
+      <tr><th>UTMREF</th><td class="mono">${mg} <button data-copy="${mg}" style="min-height:30px;padding:2px 8px">⧉</button></td></tr>
+      <tr><th>Lat, Lon</th><td class="mono">${coord} <button data-copy="${coord}" style="min-height:30px;padding:2px 8px">⧉</button></td></tr>
+      ${elev != null ? `<tr><th>Geländehöhe</th><td>≈ ${Math.round(elev)} m MSL (${Math.round(elev * 3.28084)} ft)</td></tr>` : ''}
+      <tr><th>Uhrzeit</th><td>${fmtTime(S.t)} LT · ${fmtUTC(S.t)}</td></tr></table>`;
+  setSec('dOrt', esc(mg), html);
+}
+
+function summaryText() {
+  const L2 = [], a = S.addr && !S.addr.error ? S.addr : null, zv = zoneView(), wv = wxView();
+  L2.push(`SORA ${fmtDate(S.t)} ${fmtTime(S.t)} LT`);
+  if (a) L2.push(`${a.strasse}, ${[a.plz, a.ort].filter(Boolean).join(' ')}${a.ortsteil ? ' (' + a.ortsteil + ')' : ''}, ${a.landkreis}`);
+  L2.push(`UTMREF ${toMGRS(S.lat, S.lon)}`);
+  if (zv) {
+    L2.push(`Flugverbotszone: ${zv.verdict.txt}${zv.hereAir.length ? ' – ' + zv.hereAir.map(x => x.name + (limits(x.props) ? ` (${limits(x.props)})` : '')).join(', ') : ''}`);
+    L2.push(`Flugplatz ≤ 1,5 km: ${zv.afVerdict.txt}`);
+    zv.airfields.slice(0, CONFIG.airfieldShow).forEach(x => L2.push(`  ${x.name}: ${fmtKm(x.cd)} ${dir8(x.cb)}`));
+  }
+  if (wv) {
+    L2.push(`Niederschlag: ${wv.precip.txt} (${num(wv.pr, 1)} mm/h)`);
+    L2.push(`Wind: ${wv.wind.txt} (10 m: ${num(wv.wind10)} m/s aus ${dir16(wv.h.wind_direction_10m?.[0])}, ${wv.hA} m: ${num(wv.windAlt)} m/s, Böen ${num(wv.gust)} m/s)`);
+    L2.push(`Sichtflug: ${wv.sicht.txt}${wv.visTxt ? ` (${wv.visTxt}, ${wv.visSrc})` : ''}`);
+    L2.push(`Temperatur: ${num(wv.temp)} °C`);
+  }
+  if (S.sun) L2.push(`Tageszeit: ${S.sun.cat.txt}`);
+  if (S.kp && !S.kp.error) L2.push(`KP: ${num(S.kp.kpNow, 1)}${S.kp.max ? ` (max. ${num(S.kp.max.kp, 1)} in 12 h)` : ''}`);
+  if (S.metar && !S.metar.error) S.metar.forEach(m => L2.push(`${m.raw}  [${fmtKm(m.d)} ${dir8(m.b)}]`));
+  return L2.join('\n');
+}
+
+// ============================================================================
+// Bedienung
+// ============================================================================
+$('#btnSearch').onclick = () => $('#q').value.trim() && searchAddress($('#q').value.trim());
+$('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#btnSearch').click(); } });
+$('#agl').onchange = () => renderAll();
+$('#btnGps').onclick = () => {
+  if (!navigator.geolocation) return toast('Standort nicht verfügbar');
+  toast('Standort wird ermittelt …');
+  navigator.geolocation.getCurrentPosition(p => setLocation(p.coords.latitude, p.coords.longitude, { pan: true }),
+    e => toast('Standort: ' + e.message), { enableHighAccuracy: true, timeout: 15000 });
+};
+window.__app = { setLocation, S };
+}
+</script>
+</body>
+</html>
