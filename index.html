@@ -94,6 +94,10 @@
   table.wx { width: 100%; border-collapse: separate; border-spacing: 3px; font-size: 14px; }
   table.wx th { color: var(--dim); font-weight: 500; text-align: left; padding: 2px 4px; font-size: 13px; line-height: 1.2; }
   table.wx td.x { white-space: normal; font-size: 12px; }
+  .mg { border-radius: 4px; padding: 0 3px; font-weight: 700; }
+  .mg-y { background: rgba(227,179,65,.32); color: #ffe9a8; }
+  .mg-o { background: rgba(212,112,15,.40); color: #ffd3a6; }
+  .mg-r { background: rgba(215,58,55,.45); color: #ffd0ce; }
   @media (max-width: 520px) { table.wx { border-spacing: 2px; } table.wx td { padding: 5px 2px; } table.wx th { padding: 2px; } }
   table.wx thead th { text-align: center; font-size: 13px; }
   table.wx thead th small { display: block; color: var(--dim); font-weight: 400; }
@@ -198,6 +202,7 @@ const CONFIG = {
   temp: { min: -20, max: 50, kaltUnter: 5 },       // °C; unter kaltUnter: orange (Akkus vorwärmen)
   sicht: { erschwertUnter: 3000, unmoeglichUnter: 800 }, // m – PLATZHALTER
   kp: { gelbAb: 4, rotAb: 5 },                     // PLATZHALTER
+  wolken: { rotUnterFt: 500, gelbUnterFt: 1000 },  // BKN/OVC/VV-Untergrenze im METAR – PLATZHALTER
   dipulMapLayers: 'guhefvDdbalHmwrcnztsGABxjiypEoCqk',
   dipulAirfieldLayers: 'dbaHcGE'
 };
@@ -618,6 +623,41 @@ const clsPrecip = (v, code) => (code >= 95 || v > CONFIG.precip.rotAb) ? 'r' : v
 const clsTemp = v => v == null ? 'x' : (v < CONFIG.temp.min || v > CONFIG.temp.max) ? 'r' : v < CONFIG.temp.kaltUnter ? 'o' : 'g';
 const clsVis = v => v == null ? 'x' : v < CONFIG.sicht.unmoeglichUnter ? 'r' : v < CONFIG.sicht.erschwertUnter ? 'y' : 'g';
 const kpCls = k => k == null ? 'x' : k >= CONFIG.kp.rotAb ? 'r' : k >= CONFIG.kp.gelbAb ? 'y' : 'g';
+
+// METAR mit eingefärbten Gruppen (gleiche Grenzwerte wie die Wetter-Tabelle). Grün bleibt ungefärbt.
+function metarHtml(raw) {
+  const ceil = ft => ft < CONFIG.wolken.rotUnterFt ? 'r' : ft < CONFIG.wolken.gelbUnterFt ? 'y' : 'g';
+  const tag = (tok, cls, title) => cls === 'g' || cls === 'x' || !cls ? esc(tok)
+    : `<span class="mg mg-${cls}" title="${esc(title)}">${esc(tok)}</span>`;
+  let m;
+  return raw.split(/\s+/).map(tok => {
+    // Wind: 24012G25KT / VRB03KT / 27008MPS
+    if ((m = tok.match(/^(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)$/))) {
+      const f = m[4] === 'KT' ? 0.5144 : 1, ms = Math.max(+m[2], +(m[3] || 0)) * f;
+      return tag(tok, clsWind(ms), `Wind${m[3] ? '/Böen' : ''} ${num(ms)} m/s`);
+    }
+    // Sicht: 4 Ziffern (9999 = ≥ 10 km)
+    if ((m = tok.match(/^(\d{4})(NDV)?$/))) return tag(tok, clsVis(+m[1] === 9999 ? 10000 : +m[1]), `Sicht ${m[1]} m`);
+    // Wettererscheinungen: -RA, +SHRA, TSRA, FG, BR, VCSH …
+    if ((m = tok.match(/^(\+|-|VC)?(MI|BC|PR|DR|BL|SH|TS|FZ)?((?:DZ|RA|SN|SG|IC|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PO|SQ|FC|SS|DS)*)$/)) && (m[2] || m[3])) {
+      const severe = m[1] === '+' || /TS|FZ/.test(m[2] || '') || /GR|GS|FG|SQ|FC|SS|DS|PL|IC/.test(m[3]);
+      return tag(tok, severe ? 'r' : 'y', 'Wettererscheinung');
+    }
+    // Wolken / Vertikalsicht: BKN004, OVC008CB, VV002
+    if ((m = tok.match(/^(FEW|SCT|BKN|OVC)(\d{3})(CB|TCU)?$/))) {
+      const ft = +m[2] * 100, base = /BKN|OVC/.test(m[1]) ? ceil(ft) : 'g';
+      const cls = m[3] === 'CB' ? 'r' : m[3] === 'TCU' && base === 'g' ? 'y' : base;
+      return tag(tok, cls, `Wolken ab ${ft} ft${m[3] ? ' (' + m[3] + ')' : ''}`);
+    }
+    if ((m = tok.match(/^VV(\d{3})$/))) return tag(tok, ceil(+m[1] * 100), `Vertikalsicht ${+m[1] * 100} ft`);
+    // Temperatur/Taupunkt: 02/M03
+    if ((m = tok.match(/^(M?\d{2})\/(M?\d{2})?$/))) {
+      const t = +m[1].replace('M', '-');
+      return tag(tok, clsTemp(t), `Temperatur ${t} °C`);
+    }
+    return esc(tok);
+  }).join(' ');
+}
 const altH = agl => agl >= 300 ? 180 : agl >= 120 ? 120 : agl >= 50 ? 80 : 10;   // relevante Modellhöhe
 function kpAt(t) {
   if (!S.kp || S.kp.error) return null;
@@ -724,7 +764,7 @@ function renderAll() {
     // Übersicht: nur die nächste Station; die drei nächsten stehen im Abschnitt METAR
     const x = S.metar[0];
     gMetar += `<div class="mhead"><span><b>${x.icao}</b> · ${fmtKm(x.d)} ${arrow(x.b, dir8(x.b))}${x.ageMin != null ? ` · vor ${x.ageMin} min` : ''}</span>${more('dMetar')}</div>
-      <pre>${esc(x.raw)}</pre>`;
+      <pre>${metarHtml(x.raw)}</pre>`;
   } else gMetar += row('METAR', pending(S.metar), '', 'dMetar');
   gMetar += `<div class="btns"><button id="btnCopyAll">Alles als Text kopieren</button><button id="btnRefresh">Neu laden</button></div></div>`;
 
@@ -819,10 +859,14 @@ function renderMetarSec() {
   }
   const html = S.metar.map(x => `<div style="margin-top:8px"><div class="mhead"><span><b>${x.icao}</b> · ${fmtKm(x.d)} ${arrow(x.b, dir8(x.b))}
       ${x.ageMin != null ? ` · <span class="${x.ageMin > 90 ? 'err' : ''}">vor ${x.ageMin} min</span>` : ''}</span></div>
-      <pre>${esc(x.raw)}</pre>
+      <pre>${metarHtml(x.raw)}</pre>
       <div class="btns" style="margin-top:0"><button data-copy="${esc(x.raw)}">Kopieren</button>
       <a href="https://metar-taf.com/metar/${x.icao}" target="_blank" rel="noopener">metar-taf.com (inkl. TAF)</a></div></div>`).join('') +
-    `<p class="dim">Quelle: metar.vatsim.net (Spiegel der realen METARs). Zur Kontrolle den Link nutzen.</p>`;
+    `<div class="legend"><div class="gtitle">Farben im METAR</div><ul>
+      <li>Wind, Böen, Sicht und Temperatur: gleiche Grenzwerte wie die Wetter-Tabelle</li>
+      <li><span class="sw r"></span>Gewitter, Hagel, Nebel, gefrierender oder starker Niederschlag; CB-Wolken; Wolkenuntergrenze (BKN/OVC) unter ${CONFIG.wolken.rotUnterFt} ft</li>
+      <li><span class="sw y"></span>sonstiger Niederschlag, Dunst, Schauer in der Nähe; TCU; Wolkenuntergrenze unter ${CONFIG.wolken.gelbUnterFt} ft</li>
+    </ul><p class="dim">Wolkengrenzen sind Platzhalter. Quelle: metar.vatsim.net (Spiegel der realen METARs) – zur Kontrolle den Link nutzen.</p></div>`;
   setSec('dMetar', S.metar.map(x => x.icao).join(' · '), html);
 }
 function renderOrtSec() {
