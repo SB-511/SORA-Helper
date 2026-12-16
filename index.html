@@ -106,6 +106,10 @@
   .gflex { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
   .coords { margin-left: auto; font-family: var(--mono); font-weight: 400; letter-spacing: 0; color: var(--dim); font-size: 12px; text-align: right; user-select: all; }
   .coords .src { font-family: system-ui, sans-serif; color: var(--sub); }
+  .coords .accw { color: #ffb366; font-weight: 700; }
+  #results .sugg { border-color: #4c8df6; }
+  #results .sugg small, #results .hint { display: block; color: var(--sub); font-size: 13px; }
+  #results .hint { margin-top: 6px; padding: 0 2px; }
   #toast { max-width: min(92vw, 520px); text-align: center; }
   .floor { margin-top: 3px; color: #ffb366; font-weight: 700; font-size: .9em; }
   .floorI { color: #ffb366; }
@@ -437,7 +441,17 @@ function parseMGRS(str) {
   for (let i = 0; i < 10 && utmToLatLon(zone, E, N, north).lat < latMin - 0.5; i++) N += 2000000;  // ins Breitenband schieben
   return { ...utmToLatLon(zone, E, N, north), precision: half };
 }
-// Koordinaten-Eingabe erkennen: Dezimalgrad, Grad/Minuten/Sekunden oder UTMREF
+// Koordinaten-Eingabe erkennen: Dezimalgrad, Grad/Minuten(/Sekunden) oder UTMREF.
+// Ergebnis: { lat, lon, kind, acc, dLat, dLon, hemi }
+//   acc  = Genauigkeit der Eingabe in ± m (halbe letzte Stelle bzw. halbes UTMREF-Planquadrat)
+//   dLat/dLon = halbe Ausdehnung des möglichen Bereichs in Grad (für die Kartenanzeige)
+//   hemi = ob N/S/E/O/W angegeben war (sonst ist eine Verwechslung Breite ↔ Länge möglich)
+const M_PER_DEG = 111320;
+const decs = v => (String(v).split(/[.,]/)[1] || '').length;
+function withAcc(lat, lon, kind, dLat, dLon, hemi = true) {
+  const acc = Math.max(dLat * M_PER_DEG, dLon * M_PER_DEG * Math.cos(lat * Math.PI / 180));
+  return { lat, lon, kind, acc, dLat, dLon, hemi };
+}
 function parseCoords(q) {
   const t = q.trim().toUpperCase();
   // Dezimalgrad: "48.98087, 8.33042" · "48,98087 8,33042" · "48.98087,8.33042" · "48.98 N 8.33 E"
@@ -448,7 +462,7 @@ function parseCoords(q) {
     const nums = [];
     for (const p of parts) {
       const m = p.match(/^([NSEOW])?(-?\d+(?:[.,]\d+)?)([NSEOW])?$/);
-      if (m) nums.push({ v: +m[2].replace(',', '.'), h: m[1] || m[3] || '' });
+      if (m) nums.push({ v: +m[2].replace(',', '.'), h: m[1] || m[3] || '', n: decs(m[2]) });
       else if (/^[NSEOW]$/.test(p) && nums.length) nums[nums.length - 1].h = p;
       else { nums.length = 0; break; }
     }
@@ -456,19 +470,47 @@ function parseCoords(q) {
       let [a, b] = nums;
       if (/[EOW]/.test(a.h) || /[NS]/.test(b.h)) [a, b] = [b, a];                   // "8.33 E 48.98 N"
       const lat = a.h === 'S' ? -a.v : a.v, lon = b.h === 'W' ? -b.v : b.v;
-      if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { lat, lon, src: 'Dezimalgrad' };
+      if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180)
+        return withAcc(lat, lon, 'Dezimalgrad', 0.5 * 10 ** -a.n, 0.5 * 10 ** -b.n, !!(a.h || b.h));
     }
   }
-  const dms = /(\d+)\s*°\s*(\d+)\s*['′]\s*(?:(\d+(?:[.,]\d+)?)\s*["″]?)?\s*([NSEOW])/gi;
-  const parts = [...t.matchAll(dms)].map(p => [p[0], p[1], p[2], p[3] && p[3].replace(',', '.'), p[4]]);
+  // Grad/Minuten/Sekunden (48°58'51"N) oder Grad + Dezimalminuten (48°58.852'N, z. B. GPS-Geräte, Luftfahrt)
+  const dms = /(\d+)\s*°\s*(\d+(?:[.,]\d+)?)\s*['′]\s*(?:(\d+(?:[.,]\d+)?)\s*["″]?)?\s*([NSEOW])/gi;
+  const parts = [...t.matchAll(dms)].map(p => ({ d: +p[1], m: +p[2].replace(',', '.'), s: p[3] ? +p[3].replace(',', '.') : null,
+    h: p[4], step: p[3] ? 0.5 * 10 ** -decs(p[3]) / 3600 : 0.5 * 10 ** -decs(p[2]) / 60 }));
   if (parts.length === 2) {
-    const v = p => (+p[1] + +p[2] / 60 + (+p[3] || 0) / 3600) * (/[SW]/i.test(p[4]) ? -1 : 1);
-    const [a, b] = /[NS]/i.test(parts[0][4]) ? [parts[0], parts[1]] : [parts[1], parts[0]];
-    return { lat: v(a), lon: v(b), src: 'Grad/Min/Sek' };
+    const v = p => (p.d + p.m / 60 + (p.s || 0) / 3600) * (/[SW]/.test(p.h) ? -1 : 1);
+    const [a, b] = /[NS]/.test(parts[0].h) ? [parts[0], parts[1]] : [parts[1], parts[0]];
+    const kind = a.s != null || b.s != null ? 'Grad/Min/Sek' : 'Grad + Dezimalminuten';
+    return withAcc(v(a), v(b), kind, a.step, b.step);
   }
   const g = parseMGRS(t);
-  if (g) return { lat: g.lat, lon: g.lon, src: `UTMREF (${g.precision ? 10 ** (5 - g.precision) + ' m' : '100 km'} genau)` };
+  if (g) {
+    const half = 10 ** (5 - g.precision) / 2;   // Planquadrat-Seite / 2
+    return { ...withAcc(g.lat, g.lon, 'UTMREF', half / M_PER_DEG, half / (M_PER_DEG * Math.cos(g.lat * Math.PI / 180))), acc: half };
+  }
   return null;
+}
+// Genauigkeit lesbar: ± 1 m, ± 15 m, ± 500 m, ± 5 km
+function fmtAcc(m) {
+  if (m < 1) return '± 1 m';
+  if (m < 20) return `± ${Math.round(m)} m`;
+  if (m < 1000) return `± ${Math.round(m / 5) * 5} m`;
+  return `± ${String(Math.round(m / 100) / 10).replace('.', ',')} km`;
+}
+const ACC_WARN = 50;   // ab ± 50 m Eingabe-Ungenauigkeit warnen und den möglichen Bereich auf der Karte zeigen
+// Liegt der Punkt grob in Deutschland? (für den Hinweis „Breite/Länge vertauscht?“)
+const inDE = (lat, lon) => lat > 47 && lat < 55.2 && lon > 5.5 && lon < 15.5;
+// Hinweis, warum eine Eingabe, die nach UTMREF aussieht, nicht erkannt wird
+function mgrsHint(q) {
+  const s = q.toUpperCase().replace(/\s+/g, '');
+  if (!/^\d{1,2}[A-Z]/.test(s)) return '';
+  const m = s.match(/^(\d{1,2})([A-Z])([A-Z]?)([A-Z]?)(\d*)$/);
+  if (!m) return 'UTMREF: Format z. B. „32U MV 51006 25544“';
+  if (!m[3] || !m[4]) return 'UTMREF: Planquadrat (zwei Buchstaben, z. B. „MV“) fehlt noch';
+  if (m[5].length % 2) return `UTMREF: ${m[5].length} Ziffern – Ost- und Nordwert müssen gleich viele Ziffern haben`;
+  if (m[5].length > 10) return 'UTMREF: höchstens 5 + 5 Ziffern';
+  return 'UTMREF: Zone oder Planquadrat ungültig';
 }
 
 // ============================================================================
@@ -580,11 +622,18 @@ new L.Control.Fs().addTo(map);
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) setMapFs(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') setMapFs(false); });
 
-let marker = null, ring = null;
+let marker = null, ring = null, accBox = null;
 map.on('click', e => setLocation(e.latlng.lat, e.latlng.lng));
 
-function setLocation(lat, lon, { pan = false, src = '' } = {}) {
-  S.lat = +lat; S.lon = +lon; S.src = src;   // src: wie die Eingabe erkannt wurde (nur bei Koordinaten im Suchfeld)
+// src: wie der Ort zustande kam – { kind, input, acc, dLat, dLon } bei Koordinaten-Eingabe oder GPS, sonst leer
+function setLocation(lat, lon, { pan = false, src = null } = {}) {
+  S.lat = +lat; S.lon = +lon; S.src = src;
+  if (accBox) { accBox.remove(); accBox = null; }
+  if (src && src.acc >= ACC_WARN) {
+    const opt = { color: '#ff9f43', weight: 2, dashArray: '6 4', fillOpacity: 0.08, interactive: false };
+    accBox = (src.kind === 'GPS' ? L.circle([S.lat, S.lon], { radius: src.acc, ...opt })
+      : L.rectangle([[S.lat - src.dLat, S.lon - src.dLon], [S.lat + src.dLat, S.lon + src.dLon]], opt)).addTo(map);
+  }
   store.set('last', { lat: S.lat, lon: S.lon });
   if (!marker) {
     marker = L.marker([S.lat, S.lon], { draggable: true }).addTo(map);
@@ -592,7 +641,10 @@ function setLocation(lat, lon, { pan = false, src = '' } = {}) {
   } else marker.setLatLng([S.lat, S.lon]);
   if (ring) ring.remove();
   ring = L.circle([S.lat, S.lon], { radius: CONFIG.nahbereichKm * 1000, color: '#4c8df6', weight: 1.5, fill: false, dashArray: '5 5' }).addTo(map);
-  if (pan) map.setView([S.lat, S.lon], Math.max(map.getZoom(), 13));
+  if (pan) {
+    if (accBox) map.fitBounds(accBox.getBounds().pad(0.2), { maxZoom: 15 });
+    else map.setView([S.lat, S.lon], Math.max(map.getZoom(), 13));
+  }
   $('#results').innerHTML = '';
   loadAll();
 }
@@ -632,7 +684,7 @@ async function loadAddress(lat, lon) {
 }
 async function searchAddress(q) {
   const c = parseCoords(q);
-  if (c) { setLocation(c.lat, c.lon, { pan: true, src: `${c.src}: ${q.trim()}` }); return; }
+  if (c) { setLocation(c.lat, c.lon, { pan: true, src: { ...c, input: q.trim() } }); return; }
   $('#results').innerHTML = '<span class="load">suche …</span>';
   try {
     const list = await (await fetchT(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&countrycodes=de&limit=6&accept-language=de`)).json();
@@ -956,7 +1008,9 @@ function renderAll() {
   // ---------- Übersicht (Reihenfolge wie Papierbogen) ----------
   // Koordinaten zur Kontrolle (z. B. nach Eingabe von UTMREF im Suchfeld)
   const coordTxt = `<span class="coords">${S.lat.toFixed(5)}, ${S.lon.toFixed(5)}<br>${toMGRS(S.lat, S.lon)}` +
-    `${S.src ? `<br><span class="src">erkannt als ${esc(S.src)}</span>` : ''}</span>`;
+    (S.src ? `<br><span class="src">${S.src.kind === 'GPS' ? 'GPS-Standort' : `erkannt als ${esc(S.src.kind)}: ${esc(S.src.input)}`}</span>` +
+      `<br><span class="src ${S.src.acc >= ACC_WARN ? 'accw' : ''}">${S.src.acc >= ACC_WARN ? '⚠ ' : ''}Genauigkeit ${fmtAcc(S.src.acc)}` +
+      `${S.src.acc >= ACC_WARN ? (S.src.kind === 'GPS' ? ' – GPS ungenau' : ' – mehr Stellen eingeben') : ''}</span>` : '') + '</span>';
   const gEinsatz = `<div class="group"><div class="gtitle gflex"><span>Einsatz</span>${coordTxt}</div>
     ${row('Datum / Uhrzeit', `${fmtDate(S.t)}, ${fmtTime(S.t)} LT`, '', 'dOrt')}
     ${a ? row('Straße', esc(a.strasse || '–')) + row('PLZ / Ort', esc([a.plz, a.ort].filter(Boolean).join(' ') || '–'), a.ortsteil ? esc(a.ortsteil) : '')
@@ -1128,7 +1182,7 @@ function summaryText() {
   const L2 = [], a = S.addr && !S.addr.error ? S.addr : null, zv = zoneView(), wv = wxView();
   L2.push(`SORA ${fmtDate(S.t)} ${fmtTime(S.t)} LT`);
   if (a) L2.push(`${a.strasse}, ${[a.plz, a.ort].filter(Boolean).join(' ')}${a.ortsteil ? ' (' + a.ortsteil + ')' : ''}, ${a.landkreis}`);
-  L2.push(`UTMREF ${toMGRS(S.lat, S.lon)}`);
+  L2.push(`UTMREF ${toMGRS(S.lat, S.lon)}${S.src ? ` (Eingabe ${S.src.kind === 'GPS' ? 'GPS' : S.src.kind}, ${fmtAcc(S.src.acc)})` : ''}`);
   if (zv) {
     L2.push(`Flugverbotszone: ${zv.verdict.txt}${zv.hereAir.length ? ' – ' + zv.hereAir.map(x => x.name + (floorAgl(x.props) ? ` (gilt erst ab ${floorAgl(x.props)} m über Grund)` : limits(x.props) ? ` (${limits(x.props)})` : '')).join(', ') : ''}`);
     L2.push(`Flugplatz ≤ 1,5 km: ${zv.afVerdict.txt}`);
@@ -1151,6 +1205,32 @@ function summaryText() {
 // ============================================================================
 $('#btnSearch').onclick = () => $('#q').value.trim() && searchAddress($('#q').value.trim());
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#btnSearch').click(); } });
+// Beim Tippen zeigen, wie eine Koordinaten-Eingabe verstanden wird (rein lokal, keine Netzabfrage –
+// eine Adress-Autovervollständigung über Nominatim ist laut dessen Nutzungsbedingungen nicht erlaubt)
+function suggestCoords() {
+  const q = $('#q').value.trim(), box = $('#results');
+  if (!q) { box.innerHTML = ''; return; }
+  const c = parseCoords(q);
+  const btn = (x, label) => `<button class="sugg" data-lat="${x.lat}" data-lon="${x.lon}" data-k="${label}">
+      📍 ${esc(label)}: ${x.lat.toFixed(5)}, ${x.lon.toFixed(5)} · ${fmtAcc(x.acc)}
+      <small>${toMGRS(x.lat, x.lon)}${x.acc >= ACC_WARN ? ' · ⚠ ungenau – mehr Stellen eingeben' : ''}</small></button>`;
+  if (c) {
+    let html = btn(c, c.kind);
+    // Ohne N/O-Angabe: liegt der Punkt außerhalb Deutschlands, vertauschte Reihenfolge anbieten
+    const sw = { ...c, lat: c.lon, lon: c.lat, dLat: c.dLon, dLon: c.dLat };
+    if (c.kind === 'Dezimalgrad' && !c.hemi && !inDE(c.lat, c.lon) && inDE(sw.lat, sw.lon))
+      html = `<span class="hint">Liegt außerhalb Deutschlands – Breite und Länge vertauscht?</span>` + btn(sw, 'vertauscht') + html;
+    box.innerHTML = html;
+    box.querySelectorAll('.sugg').forEach(b => b.onclick = () => {
+      const x = b.dataset.k === 'vertauscht' ? { ...sw } : c;
+      setLocation(+b.dataset.lat, +b.dataset.lon, { pan: true, src: { ...x, input: q } });
+    });
+    return;
+  }
+  const h = mgrsHint(q);
+  box.innerHTML = h ? `<span class="hint">${esc(h)}</span>` : (box.querySelector('.sugg, .hint') ? '' : box.innerHTML);
+}
+$('#q').addEventListener('input', suggestCoords);
 $('#agl').onchange = () => renderAll();
 // METAR-Gruppe antippen (Handy, kein Hover) → Klartext einblenden
 document.addEventListener('click', e => { const t = e.target.closest('.mt'); if (t) toast(t.title, 4500); });
@@ -1158,7 +1238,8 @@ document.addEventListener('keydown', e => { const t = e.target.closest?.('.mt');
 $('#btnGps').onclick = () => {
   if (!navigator.geolocation) return toast('Standort nicht verfügbar');
   toast('Standort wird ermittelt …');
-  navigator.geolocation.getCurrentPosition(p => setLocation(p.coords.latitude, p.coords.longitude, { pan: true }),
+  navigator.geolocation.getCurrentPosition(p => setLocation(p.coords.latitude, p.coords.longitude,
+      { pan: true, src: { kind: 'GPS', input: '', acc: p.coords.accuracy } }),
     e => toast('Standort: ' + e.message), { enableHighAccuracy: true, timeout: 15000 });
 };
 window.__app = { setLocation, S };
