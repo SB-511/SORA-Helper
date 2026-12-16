@@ -1225,7 +1225,7 @@ function suggestCoords() {
   if (c) {
     let html = btn(c, c.kind);
     // Ohne N/O-Angabe: liegt der Punkt außerhalb Deutschlands, vertauschte Reihenfolge anbieten
-    const sw = { ...c, lat: c.lon, lon: c.lat, dLat: c.dLon, dLon: c.dLat };
+    const sw = { ...c, lat: c.lon, lon: c.lat, dLat: c.dLon, dLon: c.dLat, kind: 'Dezimalgrad, Breite/Länge vertauscht gelesen' };
     if (c.kind === 'Dezimalgrad' && !c.hemi && !inDE(c.lat, c.lon) && inDE(sw.lat, sw.lon))
       html = `<span class="hint">Liegt außerhalb Deutschlands – Breite und Länge vertauscht?</span>` + btn(sw, 'vertauscht') + html;
     box.innerHTML = html;
