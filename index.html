@@ -211,32 +211,40 @@ const CONFIG = {
   temp: { min: -20, max: 50, kaltUnter: 5 },       // °C; unter kaltUnter: orange (Akkus vorwärmen)
   sicht: { erschwertUnter: 3000, unmoeglichUnter: 800 }, // m – PLATZHALTER
   kp: { gelbAb: 4, rotAb: 5 },                     // PLATZHALTER
-  wolken: { rotUnterFt: 500, gelbUnterFt: 1000 },  // BKN/OVC/VV-Untergrenze im METAR – PLATZHALTER
+  // Wolkenuntergrenze (BKN/OVC/VV) im METAR, umgerechnet auf Höhe über NN, verglichen mit
+  // Geländehöhe Startplatz + gewählte Flughöhe: rot = darunter, gelb = weniger als abstandM darüber
+  wolken: { abstandM: 100 },
   dipulMapLayers: 'guhefvDdbalHmwrcnztsGABxjiypEoCqk',
   dipulAirfieldLayers: 'dbaHcGE'
 };
 
-// METAR-Stationen (DE + Grenzregion), Koordinaten aus OurAirports, Stand 11/2026
-const METAR_STATIONS = [["EBLG",50.639,5.444],["EDAC",50.982,12.506],["EDAH",53.879,14.152],["EDBN",53.602,13.306],["EDBR",51.363,14.95],
-["EDDB",52.362,13.502],["EDDC",51.134,13.768],["EDDE",50.978,10.961],["EDDF",50.027,8.558],["EDDG",52.134,7.688],["EDDH",53.63,9.988],
-["EDDK",50.866,7.143],["EDDL",51.29,6.767],["EDDM",48.354,11.786],["EDDN",49.499,11.078],["EDDP",51.421,12.233],["EDDR",49.215,7.11],
-["EDDS",48.69,9.222],["EDDV",52.461,9.685],["EDDW",53.047,8.789],["EDFE",49.96,8.643],["EDFH",49.946,7.262],["EDFM",49.473,8.514],
-["EDFZ",49.967,8.147],["EDGE",50.992,10.48],["EDGS",50.708,8.083],["EDHI",53.535,9.836],["EDHK",54.38,10.145],["EDHL",53.805,10.719],
-["EDJA",47.988,10.238],["EDLI",51.965,8.544],["EDLN",51.23,6.504],["EDLP",51.613,8.617],["EDLV",51.601,6.141],["EDLW",51.518,7.612],
-["EDMA",48.425,10.932],["EDML",48.512,12.035],["EDMO",48.081,11.283],["EDNY",47.671,9.511],["EDQA",49.92,10.914],["EDQD",49.985,11.64],
-["EDQM",50.289,11.853],["EDSB",48.779,8.081],["EDTF",48.022,7.833],["EDTL",48.369,7.828],["EDUZ",52.001,12.149],["EDVE",52.319,10.556],
-["EDVK",51.418,9.392],["EDXW",54.913,8.34],["EHBD",51.255,5.601],["EHBK",50.911,5.769],["EHDL",52.061,5.873],["EHEH",51.45,5.375],
-["EHGG",53.119,6.578],["EHLE",52.453,5.515],["EHLW",53.229,5.761],["EHTW",52.276,6.889],["EHVK",51.657,5.708],["EKMB",54.699,11.438],
-["EKRN",55.063,14.76],["EKSB",54.964,9.792],["EKSP",55.221,9.267],["ELLX",49.627,6.212],["EPSC",53.585,14.902],["ETAD",49.977,6.698],
-["ETAR",49.437,7.6],["ETHB",52.279,9.082],["ETHC",52.591,10.022],["ETHF",51.115,9.286],["ETHL",48.22,9.91],["ETHN",49.392,9.957],
-["ETHS",52.919,10.186],["ETIC",49.699,11.94],["ETIH",49.217,11.836],["ETMN",53.768,8.659],["ETND",52.586,8.342],["ETNG",50.961,6.042],
-["ETNH",54.312,9.538],["ETNL",53.918,12.278],["ETNN",50.831,6.658],["ETNS",54.459,9.516],["ETNT",53.548,7.667],["ETNW",52.457,9.427],
-["ETOU",50.05,8.325],["ETSB",50.174,7.063],["ETSH",51.768,13.168],["ETSI",48.716,11.534],["ETSL",48.186,10.861],["ETSN",48.711,11.211],
-["LFGA",48.11,7.359],["LFGJ",47.039,5.428],["LFGW",49.122,5.469],["LFJL",48.982,6.251],["LFSB",47.601,7.521],["LFSG",48.325,6.07],
-["LFSN",48.692,6.23],["LFST",48.538,7.628],["LKCS",48.948,14.428],["LKKB",50.121,14.544],["LKKV",50.203,12.915],["LKLN",49.675,13.275],
-["LKPR",50.101,14.26],["LKVO",50.217,14.396],["LOWI",47.26,11.344],["LOWL",48.235,14.188],["LOWS",47.793,13.004],["LOXZ",47.203,14.744],
-["LSGC",47.084,6.793],["LSMA",46.944,8.284],["LSMD",47.399,8.648],["LSME",47.092,8.305],["LSMP",46.843,6.915],["LSZB",46.913,7.499],
-["LSZG",47.182,7.417],["LSZH",47.458,8.548],["LSZR",47.485,9.561]];
+// METAR-Stationen (DE + Grenzregion): [ICAO, lat, lon, Platzhöhe ft] aus OurAirports, Stand 12/2026
+const METAR_STATIONS = [["EBLG",50.639,5.444,659],["EDAC",50.982,12.506,640],["EDAH",53.879,14.152,94],["EDBN",53.602,13.306,228],
+["EDBR",51.363,14.95,515],["EDDB",52.362,13.502,157],["EDDC",51.134,13.768,755],["EDDE",50.978,10.961,1036],
+["EDDF",50.027,8.558,364],["EDDG",52.134,7.688,160],["EDDH",53.63,9.988,53],["EDDK",50.866,7.143,302],["EDDL",51.29,6.767,147],
+["EDDM",48.354,11.786,1487],["EDDN",49.499,11.078,1046],["EDDP",51.421,12.233,465],["EDDR",49.215,7.11,1058],
+["EDDS",48.69,9.222,1276],["EDDV",52.461,9.685,183],["EDDW",53.047,8.789,14],["EDFE",49.96,8.643,384],["EDFH",49.946,7.262,1649],
+["EDFM",49.473,8.514,308],["EDFZ",49.967,8.147,760],["EDGE",50.992,10.48,1112],["EDGS",50.708,8.083,1966],["EDHI",53.535,9.836,23],
+["EDHK",54.38,10.145,102],["EDHL",53.805,10.719,53],["EDJA",47.988,10.238,2077],["EDLI",51.965,8.544,454],["EDLN",51.23,6.504,125],
+["EDLP",51.613,8.617,699],["EDLV",51.601,6.141,106],["EDLW",51.518,7.612,425],["EDMA",48.425,10.932,1516],
+["EDML",48.512,12.035,1312],["EDMO",48.081,11.283,1947],["EDNY",47.671,9.511,1367],["EDQA",49.92,10.914,811],
+["EDQD",49.985,11.64,1601],["EDQM",50.289,11.853,1959],["EDSB",48.779,8.081,408],["EDTF",48.023,7.832,801],
+["EDTL",48.369,7.828,511],["EDUZ",52.001,12.149,289],["EDVE",52.319,10.556,295],["EDVK",51.418,9.392,820],["EDXW",54.913,8.34,51],
+["EHBD",51.255,5.601,114],["EHBK",50.911,5.769,375],["EHDL",52.061,5.873,158],["EHEH",51.45,5.375,74],["EHGG",53.119,6.578,17],
+["EHLE",52.453,5.515,-13],["EHLW",53.229,5.761,3],["EHTW",52.276,6.889,114],["EHVK",51.657,5.708,72],["EKMB",54.699,11.438,16],
+["EKRN",55.063,14.76,52],["EKSB",54.964,9.792,24],["EKSP",55.221,9.267,141],["ELLX",49.627,6.212,1234],["EPSC",53.585,14.902,154],
+["ETAD",49.977,6.698,1197],["ETAR",49.437,7.6,776],["ETHB",52.279,9.082,230],["ETHC",52.591,10.022,129],["ETHF",51.115,9.286,565],
+["ETHL",48.22,9.91,1766],["ETHN",49.392,9.957,1536],["ETHS",52.919,10.186,245],["ETIC",49.699,11.94,1363],
+["ETIH",49.217,11.836,1455],["ETMN",53.768,8.659,74],["ETND",52.586,8.342,128],["ETNG",50.961,6.042,296],["ETNH",54.312,9.538,39],
+["ETNL",53.918,12.278,138],["ETNN",50.831,6.658,386],["ETNS",54.459,9.516,70],["ETNT",53.548,7.667,26],["ETNW",52.457,9.427,187],
+["ETOU",50.05,8.325,461],["ETSB",50.174,7.063,1568],["ETSH",51.768,13.168,265],["ETSI",48.716,11.534,1202],
+["ETSL",48.186,10.861,1822],["ETSN",48.711,11.211,1249],["LFGA",48.11,7.359,628],["LFGJ",47.039,5.428,645],
+["LFGW",49.122,5.469,1230],["LFJL",48.982,6.251,870],["LFSB",47.601,7.521,885],["LFSG",48.325,6.07,1084],["LFSN",48.692,6.23,751],
+["LFST",48.538,7.628,505],["LKCS",48.948,14.428,1417],["LKKB",50.121,14.544,939],["LKKV",50.203,12.915,1989],
+["LKLN",49.675,13.275,1188],["LKPR",50.101,14.26,1247],["LKVO",50.217,14.396,919],["LOWI",47.26,11.344,1907],
+["LOWL",48.235,14.188,980],["LOWS",47.793,13.004,1411],["LOXZ",47.203,14.744,2264],["LSGC",47.084,6.793,3368],
+["LSMA",46.944,8.284,1460],["LSMD",47.399,8.648,1470],["LSME",47.092,8.305,1400],["LSMP",46.843,6.915,1465],
+["LSZB",46.913,7.499,1671],["LSZG",47.182,7.417,1411],["LSZH",47.458,8.548,1417],["LSZR",47.485,9.561,1306]];
 
 // --- dipul-Ebenen ---
 const DIPUL = 'https://uas-betrieb.de/geoservices/dipul';
@@ -661,7 +669,7 @@ const dOf = x => x.d == null ? `≤ ${fmtKm(x.approxKm ?? 0.5)}` : toward(x.d, x
 // --- METAR (metar.vatsim.net) ---
 const metarCache = {};
 async function loadMetar(lat, lon) {
-  const ids = METAR_STATIONS.map(([icao, la, lo]) => ({ icao, d: distKm(lat, lon, la, lo), b: bearingDeg(lat, lon, la, lo) }))
+  const ids = METAR_STATIONS.map(([icao, la, lo, elevFt]) => ({ icao, elevFt, d: distKm(lat, lon, la, lo), b: bearingDeg(lat, lon, la, lo) }))
     .sort((a, b) => a.d - b.d).slice(0, 12);
   // Ein Abruf pro Einsatzort, 5 min zwischengespeichert (metar.vatsim.net sperrt bei zu vielen Anfragen kurzzeitig)
   const key = ids.map(x => x.icao).join(',');
@@ -713,8 +721,15 @@ const WX_PHEN = { DZ: 'Niesel', RA: 'Regen', SN: 'Schnee', SG: 'Schneegriesel', 
 const DIR_DE = { N: 'Norden', NE: 'Nordosten', E: 'Osten', SE: 'Südosten', S: 'Süden', SW: 'Südwesten', W: 'Westen', NW: 'Nordwesten' };
 const CLOUD_DE = { FEW: 'Wenige Wolken (1–2/8)', SCT: 'Aufgelockerte Bewölkung (3–4/8)', BKN: 'Aufgebrochene Bewölkung (5–7/8)', OVC: 'Bedeckt (8/8)' };
 const ftM = ft => `${ft} ft (${Math.round(ft * 0.3048)} m)`;
-function metarHtml(raw) {
-  const ceil = ft => ft < CONFIG.wolken.rotUnterFt ? 'r' : ft < CONFIG.wolken.gelbUnterFt ? 'y' : 'g';
+function metarHtml(raw, elevFt = null) {
+  // Wolkenhöhen im METAR gelten über Platzhöhe der Station → auf NN umrechnen und mit der
+  // maximalen Flughöhe am Einsatzort (Gelände + gewählte Flughöhe) vergleichen
+  const agl = +$('#agl').value, launch = S.wx && !S.wx.error ? S.wx.elevation : null;
+  const ceil = ft => {
+    const top = launch != null && elevFt != null ? launch + agl : agl;              // ohne Höhen: grob über Grund vergleichen
+    const base = (launch != null && elevFt != null ? elevFt * 0.3048 : 0) + ft * 0.3048;
+    return base < top ? 'r' : base < top + CONFIG.wolken.abstandM ? 'y' : 'g';
+  };
   const tag = (tok, cls, title) => !title ? esc(tok)
     : `<span class="mt${cls === 'r' || cls === 'y' || cls === 'o' ? ' mg mg-' + cls : ''}" title="${esc(title)}" tabindex="0">${esc(tok)}</span>`;
   const kt = v => `${+v} kt (${num(+v * 0.5144)} m/s)`;
@@ -765,7 +780,7 @@ function metarHtml(raw) {
       const base = !known ? 'y' : /BKN|OVC/.test(m[1]) ? ceil(ft) : 'g';
       const cls = m[3] === 'CB' ? 'r' : m[3] === 'TCU' && base === 'g' ? 'y' : base;
       const typ = { CB: ', Cumulonimbus (Gewitterwolke)', TCU: ', aufgetürmte Quellwolken' }[m[3]] || '';
-      return tag(tok, cls, `${CLOUD_DE[m[1]]} ${known ? 'ab ' + ftM(ft) + ' über Grund' : 'in unbekannter Höhe'}${typ}`);
+      return tag(tok, cls, `${CLOUD_DE[m[1]]} ${known ? 'ab ' + ftM(ft) + ' über Platzhöhe' : 'in unbekannter Höhe'}${typ}`);
     }
     if ((m = tok.match(/^VV(\d{3})$/))) return tag(tok, ceil(+m[1] * 100), `Himmel nicht erkennbar, Vertikalsicht ${ftM(+m[1] * 100)}`);
     if (tok === 'VV///') return tag(tok, 'r', 'Himmel nicht erkennbar, Vertikalsicht unbekannt');
@@ -896,7 +911,7 @@ function renderAll() {
     // Übersicht: nur die nächste Station; die drei nächsten stehen im Abschnitt METAR
     const x = S.metar[0];
     gMetar += `<div class="mhead"><span><b>${x.icao}</b> · ${fmtKm(x.d)} ${arrow(x.b, dir8(x.b))}${x.ageMin != null ? ` · vor ${x.ageMin} min` : ''}</span>${more('dMetar')}</div>
-      <pre>${metarHtml(x.raw)}</pre>`;
+      <pre>${metarHtml(x.raw, x.elevFt)}</pre>`;
   } else gMetar += row('METAR', pending(S.metar), '', 'dMetar');
   gMetar += `<div class="btns"><button id="btnCopyAll">Alles als Text kopieren</button><button id="btnRefresh">Neu laden</button></div></div>`;
 
@@ -1000,14 +1015,17 @@ function renderMetarSec() {
   }
   const html = S.metar.map(x => `<div style="margin-top:8px"><div class="mhead"><span><b>${x.icao}</b> · ${fmtKm(x.d)} ${arrow(x.b, dir8(x.b))}
       ${x.ageMin != null ? ` · <span class="${x.ageMin > 90 ? 'err' : ''}">vor ${x.ageMin} min</span>` : ''}</span></div>
-      <pre>${metarHtml(x.raw)}</pre>
+      <pre>${metarHtml(x.raw, x.elevFt)}</pre>
       <div class="btns" style="margin-top:0"><button data-copy="${esc(x.raw)}">Kopieren</button>
       <a href="https://metar-taf.com/metar/${x.icao}" target="_blank" rel="noopener">metar-taf.com (inkl. TAF)</a></div></div>`).join('') +
     `<div class="legend"><div class="gtitle">Farben im METAR</div><ul>
       <li>Wind, Böen, Sicht und Temperatur: gleiche Grenzwerte wie die Wetter-Tabelle</li>
-      <li><span class="sw r"></span>Gewitter, Hagel, Nebel, gefrierender oder starker Niederschlag; CB-Wolken; Wolkenuntergrenze (BKN/OVC) unter ${CONFIG.wolken.rotUnterFt} ft</li>
-      <li><span class="sw y"></span>sonstiger Niederschlag, Dunst, Schauer in der Nähe; TCU; Wolkenuntergrenze unter ${CONFIG.wolken.gelbUnterFt} ft</li>
-    </ul><p class="dim">Wolkengrenzen sind Platzhalter. Quelle: metar.vatsim.net (Spiegel der realen METARs) – zur Kontrolle den Link nutzen.</p></div>`;
+      <li><span class="sw r"></span>Gewitter, Hagel, Nebel, gefrierender oder starker Niederschlag; CB-Wolken; Wolkenuntergrenze (BKN/OVC/VV) unter der max. Flughöhe</li>
+      <li><span class="sw y"></span>sonstiger Niederschlag, Dunst, Schauer in der Nähe; TCU; Wolkenuntergrenze weniger als ${CONFIG.wolken.abstandM} m über der max. Flughöhe</li>
+    </ul>
+    <p class="dim">Max. Flughöhe = Geländehöhe am Einsatzort ${S.wx && !S.wx.error ? `(${Math.round(S.wx.elevation)} m NN) ` : ''}+ gewählte Flughöhe (${$('#agl').value} m).
+    Die Wolkenhöhen im METAR gelten über der Platzhöhe der jeweiligen Station und werden dafür auf NN umgerechnet.<br>
+    Quelle: metar.vatsim.net (Spiegel der realen METARs) – zur Kontrolle den Link nutzen.</p></div>`;
   setSec('dMetar', S.metar.map(x => x.icao).join(' · '), html);
 }
 function renderOrtSec() {
