@@ -36,6 +36,12 @@
   #results button { display: block; width: 100%; text-align: left; margin-top: 6px; white-space: normal; font-size: 15px; }
   main { padding: 12px 12px 32px; max-width: 760px; margin: 0 auto; }
   #map { height: 38vh; min-height: 240px; border-radius: 12px; border: 1px solid var(--line); }
+  /* Vollbild-Karte: per CSS über die ganze Seite (funktioniert auch auf dem iPhone, wo es keine Fullscreen-API gibt) */
+  #map.fs { position: fixed !important; inset: 0; height: auto; min-height: 0; border-radius: 0; border: 0; z-index: 1500; }
+  body.map-fs { overflow: hidden; }
+  .fsbtn a { display: flex !important; align-items: center; justify-content: center; cursor: pointer; }
+  .fsbtn svg { width: 18px; height: 18px; pointer-events: none; }
+  @media (pointer: coarse) { .fsbtn a { width: 34px !important; height: 34px !important; } }
   .under-map { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 2px 0; color: var(--dim); font-size: 14px; }
   .under-map select { min-height: 36px; padding: 4px 8px; font-size: 14px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-top: 14px; overflow: hidden; }
@@ -535,6 +541,45 @@ const ovGround = wms(GROUND_WFS, 0.5).addTo(map);
 const ovAir = wms([...AIRFIELD, ...AIR_ZONES, ...AIR_WMS_ONLY], 0.6).addTo(map);
 L.control.layers(Object.fromEntries(BASES.map(b => [b.name, b.layer])),
   { 'dipul Luftraum': ovAir, 'dipul Verkehrswege & Objekte': ovGround }, { collapsed: true }).addTo(map);
+// --- Vollbild-Umschalter (Ecke oben links, unter dem Zoom) ---
+// Immer per CSS; wo der Browser es kann (Android, Desktop), zusätzlich echtes Vollbild ohne Adressleiste.
+const FS_ICON = {
+  on: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>',
+  off: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>'
+};
+let fsBtn = null;
+function setMapFs(on) {
+  if ($('#map').classList.contains('fs') === on) return;
+  // Laufendes Nachgleiten nach einem Wisch stoppen – sonst überschreibt es die Größenkorrektur und die Karte verrutscht
+  map.stop();
+  $('#map').classList.toggle('fs', on); document.body.classList.toggle('map-fs', on);
+  // Neue Größe sofort übernehmen (Leaflet liest sie synchron aus) → Ausschnitt bleibt mittig, kein kurzes Springen.
+  // Spätere Größenänderungen (Android: echtes Vollbild, Adressleiste) fängt Leaflet über das resize-Ereignis ab.
+  map.invalidateSize();
+  fsBtn.innerHTML = on ? FS_ICON.off : FS_ICON.on;
+  fsBtn.title = on ? 'Vollbild beenden' : 'Karte im Vollbild'; fsBtn.setAttribute('aria-label', fsBtn.title);
+  const de = document.documentElement;
+  try {
+    if (on && de.requestFullscreen && !document.fullscreenElement) de.requestFullscreen().catch(() => {});
+    if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  } catch (e) { /* kein echtes Vollbild möglich – CSS reicht */ }
+}
+L.Control.Fs = L.Control.extend({
+  options: { position: 'topleft' },
+  onAdd() {
+    const box = L.DomUtil.create('div', 'leaflet-bar fsbtn');
+    fsBtn = L.DomUtil.create('a', '', box); fsBtn.href = '#'; fsBtn.setAttribute('role', 'button');
+    fsBtn.innerHTML = FS_ICON.on; fsBtn.title = 'Karte im Vollbild'; fsBtn.setAttribute('aria-label', fsBtn.title);
+    L.DomEvent.disableClickPropagation(box);
+    L.DomEvent.on(fsBtn, 'click', e => { L.DomEvent.stop(e); setMapFs(!$('#map').classList.contains('fs')); });
+    return box;
+  }
+});
+new L.Control.Fs().addTo(map);
+// Esc bzw. Zurück-Taste beendet echtes Vollbild → Karte auch zurückholen
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) setMapFs(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') setMapFs(false); });
+
 let marker = null, ring = null;
 map.on('click', e => setLocation(e.latlng.lat, e.latlng.lng));
 
