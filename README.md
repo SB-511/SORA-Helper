@@ -1,6 +1,6 @@
 # SORA-Helper
 
-Web-App, die auf der Anfahrt zum Einsatz die Angaben für den SORA-Papierbogen sammelt.
+Web-App, die auf der Anfahrt zum Einsatz die Angaben für den [SORA](https://www.easa.europa.eu/en/domains/drones-air-mobility/operating-drone/specific-category-civil-drones/specific-operations-risk-assessment-sora)-Papierbogen sammelt.
 
 **App öffnen:** https://sb-511.github.io/SORA-Helper/ – läuft im Browser (Handy oder PC), ohne Installation und ohne Anmeldung.
 
@@ -12,13 +12,13 @@ Web-App, die auf der Anfahrt zum Einsatz die Angaben für den SORA-Papierbogen s
 ### 📍 Einsatzort festlegen
 - Adresse suchen, Punkt auf der Karte antippen oder Marker ziehen
 - eigener Standort per GPS-Button
-- Koordinaten direkt ins Suchfeld: Dezimalgrad, Grad/Min/Sek, Grad + Dezimalminuten, UTMREF/MGRS
+- Koordinaten direkt ins Suchfeld: Dezimalgrad, Grad/Min/Sek, Grad + Dezimalminuten, [UTMREF/MGRS](https://de.wikipedia.org/wiki/UTM-Referenzsystem)
 - Vorschlag schon beim Tippen: wie die Koordinate verstanden wird, mit UTMREF-Gegenprobe
 - Genauigkeit der Eingabe (± m); bei ungenauen Eingaben wird der mögliche Bereich auf der Karte eingezeichnet
 - Schutz vor Tippfehlern: Hinweis bei vertauschter Breite/Länge und bei unvollständigem UTMREF
 
 ### 🗺️ Karte
-- Grundkarte BKG TopPlusOpen (farbig oder grau), dazu dipul-Geozonen als Overlay
+- Grundkarte [BKG TopPlusOpen](https://gdz.bkg.bund.de/index.php/default/webdienste/topplusopen-produkte.html) (farbig oder grau), dazu [dipul](https://www.dipul.de/homepage/de/)-Geozonen als Overlay
 - 1-km-Nahbereich als gestrichelter Kreis um den Einsatzort
 - Vollbild-Button
 
@@ -38,21 +38,22 @@ Web-App, die auf der Anfahrt zum Einsatz die Angaben für den SORA-Papierbogen s
 - Ober- und Untergrenzen; Hinweis „gilt erst ab … m über Grund“
 - Boden-Geozonen bis 1 km (Verkehrswege, sensible Objekte), ohne Wohngebiete und Naturschutz
 - max. Flughöhe am Ort in ft MSL
-- Link ins dipul Map-Tool an genau dieser Stelle
+- Link ins [dipul Map-Tool](https://maptool-dipul.dfs.de/) an genau dieser Stelle
 
 ### ✈️ Flugplätze & Flugverkehr
 - die 3 nächsten Flugplätze laut dipul mit Entfernung und Richtungspfeil
 - jeder Flugplatz anklickbar → dipul Map-Tool an seiner Position
-- Link zu Live-Luftverkehr (ADS-B, adsb.fi) für den Einsatzort
+- Link zu Live-Luftverkehr (ADS-B, [adsb.fi](https://adsb.fi/)) für den Einsatzort
 
 ### 🌦️ Wetter & KP
 - Tabelle: jetzt + nächste 3 Stunden
-- Wind in 10 / 80 / 120 / 180 m, Böen, Niederschlag, Temperatur, Sicht, Wetterlage, KP-Index
-- Ampel nach den offiziellen Grenzwerten von DJI M350 RTK / M400
+- Wind in 10 / 80 / 120 / 180 m, Böen, Niederschlag, Temperatur, Sicht, Wetterlage, [KP-Index](https://de.wikipedia.org/wiki/Kp-Index)
+- Ampel nach den offiziellen Grenzwerten von DJI [M350 RTK](https://enterprise.dji.com/de/matrice-350-rtk/specs) / [M400](https://enterprise.dji.com/de/matrice-400/specs)
 - Sonnenuntergang und Ende der bürgerlichen Dämmerung
 - Flughöhe wählbar (50 / 120 / 300 m) – Wind und Wolkenbewertung passen sich an
 
 ### 📡 METAR
+- [Was ist ein METAR?](https://de.wikipedia.org/wiki/METAR)
 - die 3 nächsten Stationen mit Entfernung, Richtung und Alter der Meldung
 - kritische Gruppen gelb/rot eingefärbt (Wind, Sicht, Wetter, Wolken)
 - Wolkenuntergrenze bewertet gegen Startplatzhöhe + gewählte Flughöhe
@@ -64,8 +65,12 @@ Web-App, die auf der Anfahrt zum Einsatz die Angaben für den SORA-Papierbogen s
 - Uhrzeit lokal und UTC
 
 ## 🔗 Datenquellen
-dipul/DFS (Geozonen, Flugplätze) · Open-Meteo (Wetter, Geländehöhe) · NOAA SWPC (KP-Index) ·
-metar.vatsim.net (METAR, Spiegel der echten Meldungen) · OpenStreetMap/Nominatim (Adressen) · BKG TopPlusOpen (Karte)
+- [dipul/DFS](https://www.dipul.de/homepage/de/) – Geozonen, Flugplätze
+- [Open-Meteo](https://open-meteo.com/) – Wetter, Geländehöhe
+- [NOAA SWPC](https://www.spaceweather.gov/products/planetary-k-index) – KP-Index
+- [metar.vatsim.net](https://metar.vatsim.net/) – METAR (Spiegel der echten Meldungen)
+- [OpenStreetMap/Nominatim](https://nominatim.openstreetmap.org/) – Adressen
+- [BKG TopPlusOpen](https://gdz.bkg.bund.de/index.php/default/webdienste/topplusopen-produkte.html) – Karte
 
 ## 🔧 Pflege
 Grenzwerte stehen im `CONFIG`-Block in `index.html`. Entwicklung im Zweig `dev`, freigegebene Stände
